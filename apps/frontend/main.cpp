@@ -18,6 +18,7 @@
 #include "zen1/version.hpp"
 
 #include <QDir>
+#include <QElapsedTimer>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QImage>
@@ -274,6 +275,27 @@ int main(int argc, char* argv[]) {
         QObject::connect(&backend, &Backend::control, &app, [](int player, const QString& name) {
             std::fprintf(stderr, "test-nav: P%d %s\n", player + 1, qPrintable(name));
         });
+        // Diagnostics (a different prefix, so the exact-line checks are unaffected): when each event
+        // arrived and on which page, why the backend discarded an event, and whether the Qt event
+        // loop stalled (a stalled loop delays input, and a press that is over by then is never seen).
+        qputenv("ZEN1_TRACE_CONTROL", "1");
+        auto clock = std::make_shared<QElapsedTimer>();
+        clock->start();
+        QObject::connect(&backend, &Backend::control, &app, [clock, window](int player, const QString& name) {
+            std::fprintf(stderr, "test-nav-diag: +%lld ms P%d %s (page %s)\n", static_cast<long long>(clock->elapsed()), player + 1,
+                         qPrintable(name), qPrintable(window->property("page").toString()));
+        });
+        auto beat = std::make_shared<QElapsedTimer>();
+        beat->start();
+        auto* beatTimer = new QTimer(&app);
+        beatTimer->setInterval(50);
+        QObject::connect(beatTimer, &QTimer::timeout, &app, [clock, beat, window] {
+            const qint64 gap = beat->restart();
+            if (gap > 400)
+                std::fprintf(stderr, "test-nav-diag: +%lld ms the event loop was busy for %lld ms (page %s)\n",
+                             static_cast<long long>(clock->elapsed()), static_cast<long long>(gap), qPrintable(window->property("page").toString()));
+        });
+        beatTimer->start();
         for (int ms : {1000, 4000, 8000})
             QTimer::singleShot(ms, &app, [&backend, ms] {
                 std::fprintf(stderr, "test-nav: [%d ms] P1 assigned=%d (%s)  P2 assigned=%d (%s)\n", ms,

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
+
+#include <cstdio>
 #include "zen1/input/menu_nav.hpp"
 #include "zen1/input/sfx_policy.hpp"
 
@@ -607,9 +609,18 @@ void Backend::stopIntroSound() { introAudio_.fadeOut(); }
 
 // Menu events from the panels and the Deck, after the duplicate filter.
 void Backend::deliverControl(int player, const QString& name) {
-    if (engine_ || captureMode_ != CaptureMode::None) return;
+    const bool trace = qEnvironmentVariableIsSet("ZEN1_TRACE_CONTROL");   // CI diagnostics (--test-nav)
+    if (engine_ || captureMode_ != CaptureMode::None) {
+        if (trace)
+            std::fprintf(stderr, "test-nav-diag: P%d %s dropped: %s\n", player + 1, qPrintable(name),
+                         engine_ ? "a game is running" : "a button capture is open");
+        return;
+    }
     const double now = static_cast<double>(gestureClock_.nsecsElapsed()) / 1e9;
-    if (!debounce_.accept(player, name.toStdString(), now)) return;  // Steam Input mirror of the same press
+    if (!debounce_.accept(player, name.toStdString(), now)) {  // Steam Input mirror of the same press
+        if (trace) std::fprintf(stderr, "test-nav-diag: P%d %s dropped: duplicate of a press just seen (mirror filter)\n", player + 1, qPrintable(name));
+        return;
+    }
     emit control(player, name);
 }
 

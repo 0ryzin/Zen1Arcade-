@@ -85,7 +85,7 @@ jobs:
           $E --cps1-selftest --windowed --size 1280x1024 --frames 240 --screenshot engine-cps1-selftest.bmp
           $E --cps1-selftest --windowed --size 1280x1024 --frames 120 --rotate 90 --bezel black
           # Library data for the frontend.
-          $E --list-games | python3 -c "import json,sys; g=json.load(sys.stdin); assert {x['set'] for x in g} >= {'sf2','sf2ce','ffight','1941','pacman','galaxian','mslug','kof97','sfa3','ssf2t','1942'}"
+          $E --list-games | python3 -c "import json,sys; g=json.load(sys.stdin); assert {x['set'] for x in g} >= {'sf2','sf2ce','ffight','1941','pacman','galaxian','mslug','kof97','sfa3','ssf2t','1942','dkong'}"
           touch "$ZEN1_DATA_ROOT/Games/notreal.zip"
           $E --scan | python3 -c "import json,sys; d=json.load(sys.stdin); s={x['set']:x['status'] for x in d['games']}; print(s); assert s['sf2']=='missing' and s['notreal']=='unsupported'"
           rm "$ZEN1_DATA_ROOT/Games/notreal.zip"
@@ -209,7 +209,7 @@ jobs:
           mkdir -p "$ZEN1_DATA_ROOT/Games"
           python3 tools/make_test_roms.py zen1-roms > /dev/null
           # Arcade boards (test sets with the real files' sizes and CRCs).
-          for s in pacman sf2 galaxian 1942 ssf2t; do python3 tools/make_crc_test_set.py $E $s "$ZEN1_DATA_ROOT/Games/$s.zip" --random 3 > /dev/null; done
+          for s in pacman sf2 galaxian 1942 dkong ssf2t; do python3 tools/make_crc_test_set.py $E $s "$ZEN1_DATA_ROOT/Games/$s.zip" --random 3 > /dev/null; done
           check() {  # check NAME ARGS...: produced must match declared within 0.5 %
             name=$1; shift
             out=$($E "$@" --frames 900 --audio-report --mute 2>&1 | grep "audio rate:" || true)
@@ -221,6 +221,7 @@ jobs:
           check cps1-sf2 --game sf2
           check galaxian --game galaxian
           check 1942 --game 1942
+          check dkong --game dkong
           check cps2-ssf2t --game ssf2t
           check nes --rom "$W/PeterLemon-NES/APU/Twinkle3Channel/Twinkle3Channel.nes"
           check gb --rom "$W/PeterLemon-GB/APU/Twinkle4Channel/Twinkle4Channel.gb"
@@ -451,6 +452,23 @@ jobs:
           test "$(n 'P2 lp')" = 1
           # Steam's mirrored "A" presses must not become menu events: the pad is not a player
           test "$(n 'P1 lp')" = 0
+          # The same script on the attract screen, where this test first failed (events after the first
+          # coin never reached the log). Diagnostic for now: it reports and prints why, but does not fail
+          # the build until the cause is understood. test-nav-diag lines give each event's time and page,
+          # any event the backend discarded (and why), and any event-loop stall.
+          echo "== the same press script on the attract screen (diagnostic, not yet required)"
+          sudo python3 tools/e2e_input.py "$T" --mirror & H=$!
+          sleep 3
+          set +e
+          timeout 90 $F --skip-intro --test-nav 2>&1 | tee e2e-nav-attract.log | grep -E "test-nav"
+          set -e
+          wait $H || true
+          na() { grep -c "^test-nav: $1\$" e2e-nav-attract.log || true; }
+          missing=""
+          for ev in 'P1 right' 'P2 left' 'P2 playerDown' 'P2 player' 'P2 lp' 'P1 playerDown' 'P1 player' 'P2 lk'; do
+            [ "$(na "$ev")" = 1 ] || missing="$missing [$ev]"
+          done
+          if [ -z "$missing" ]; then echo "ATTRACT-PAGE NAV: PASS"; else echo "ATTRACT-PAGE NAV: FAIL, missing:$missing"; fi
 
       - name: Static diagnostic tool
         run: |
