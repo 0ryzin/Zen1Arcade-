@@ -452,23 +452,23 @@ jobs:
           test "$(n 'P2 lp')" = 1
           # Steam's mirrored "A" presses must not become menu events: the pad is not a player
           test "$(n 'P1 lp')" = 0
-          # The same script on the attract screen, where this test first failed (events after the first
-          # coin never reached the log). Diagnostic for now: it reports and prints why, but does not fail
-          # the build until the cause is understood. test-nav-diag lines give each event's time and page,
-          # any event the backend discarded (and why), and any event-loop stall.
-          echo "== the same press script on the attract screen (diagnostic, not yet required)"
+          # The same script on the attract screen. Here the routing is different by design, and this
+          # is what this test first tripped over: any press on the attract screen is the coin (P1 right),
+          # the library then appears, and a Start press on a ready game launches it and pauses the
+          # frontend's input so the game owns the controls (Backend::startEngine), so later presses are
+          # not menu events. Checked: the press that reaches the library is logged there, and nothing
+          # after the launching Start is delivered to the menus.
+          echo "== the same press script from the attract screen: coin, library, Start launches the game"
           sudo python3 tools/e2e_input.py "$T" --mirror & H=$!
           sleep 3
           set +e
           timeout 90 $F --skip-intro --test-nav 2>&1 | tee e2e-nav-attract.log | grep -E "test-nav"
           set -e
           wait $H || true
-          na() { grep -c "^test-nav: $1\$" e2e-nav-attract.log || true; }
-          missing=""
-          for ev in 'P1 right' 'P2 left' 'P2 playerDown' 'P2 player' 'P2 lp' 'P1 playerDown' 'P1 player' 'P2 lk'; do
-            [ "$(na "$ev")" = 1 ] || missing="$missing [$ev]"
-          done
-          if [ -z "$missing" ]; then echo "ATTRACT-PAGE NAV: PASS"; else echo "ATTRACT-PAGE NAV: FAIL, missing:$missing"; fi
+          grep -q "^test-nav-diag: .* P1 right (page attract)" e2e-nav-attract.log
+          grep -q "^test-nav-diag: .* P2 player (page library)" e2e-nav-attract.log
+          test "$(grep -c '^test-nav: P1 playerDown$' e2e-nav-attract.log || true)" = 0
+          test "$(grep -c '^test-nav: P2 lk$' e2e-nav-attract.log || true)" = 0
 
       - name: Static diagnostic tool
         run: |
