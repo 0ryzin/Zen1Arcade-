@@ -416,16 +416,21 @@ jobs:
           timeout 90 $F --skip-intro --test-attract 2>&1 | grep -E "test-attract"
           echo "== ... and with no usable audio device at all (animation must not depend on sound)"
           SDL_AUDIO_DRIVER=nonexistent timeout 90 $F --skip-intro --test-attract 2>&1 | grep -E "test-attract"
+          echo "--- saved assignments"; cat "$ZEN1_DATA_ROOT/Configurations/controls.toml"
+          # The simulated panels are made first and given a moment to become
+          # readable, then Zen1 starts and finds them (as it does at boot).
           for who in p1 p2; do
             echo "== a coin from the $who panel's dedicated button"
-            sudo python3 tools/e2e_input.py "7:$who:b6" --mirror & H=$!
+            sudo python3 tools/e2e_input.py "13:$who:b6" --mirror & H=$!
+            sleep 3
             timeout 90 $F --skip-intro --test-attract --test-attract-coin 2>&1 | tee "e2e-coin-$who.log" | grep -E "test-attract"
             wait $H || true
             grep -q "test-attract: coin accepted" "e2e-coin-$who.log"
           done
           echo "== joystick and button events from both panels, with Steam's virtual pad mirroring every press"
-          T="7:p1:right/0.3,8:p2:left/0.3,9:p2:b6,10:p2:trigger,11:p1:b6,12:p2:b3"
+          T="12:p1:right/0.3,13:p2:left/0.3,14:p2:b6,15:p2:trigger,16:p1:b6,17:p2:b3"
           sudo python3 tools/e2e_input.py "$T" --mirror & H=$!
+          sleep 3
           timeout 90 $F --skip-intro --test-nav 2>&1 | tee e2e-nav.log | grep -E "test-nav"
           wait $H || true
           n() { grep -c "^test-nav: $1\$" e2e-nav.log || true; }
@@ -436,6 +441,8 @@ jobs:
           test "$(n 'P1 playerDown')" = 1
           test "$(n 'P1 player')" = 1
           test "$(n 'P2 lp')" = 1
+          # Steam's mirrored "A" presses must not become menu events: the pad is not a player
+          test "$(n 'P1 lp')" = 0
 
       - name: Static diagnostic tool
         run: |
