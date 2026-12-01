@@ -433,14 +433,14 @@ jobs:
           sudo python3 tools/e2e_input.py "$T" --mirror & H=$!
           sleep 3
           set +e
-          timeout 90 $F --skip-intro --test-nav 2>&1 | tee e2e-nav.log | grep -E "test-nav"
+          timeout 90 $F --skip-intro --page settings --test-nav 2>&1 | tee e2e-nav.log | grep -E "test-nav"
           code=${PIPESTATUS[0]}
           set -e
           wait $H || true
           echo "frontend exit code $code"
           if [ "$code" != 0 ]; then cat "$ZEN1_DATA_ROOT/Logs/zen1-arcade-crash.txt" 2>/dev/null | tail -40 || true; fi
           test "$code" = 0
-          echo "--- frontend logs"; ls "$ZEN1_DATA_ROOT/Logs" | tail -5; tail -n 40 "$(ls -t "$ZEN1_DATA_ROOT"/Logs/zen1-arcade*.log 2>/dev/null | head -1)" 2>/dev/null || true
+          echo "--- frontend logs"; ls "$ZEN1_DATA_ROOT/Logs" | tail -5; tail -n 40 "$(ls -t "$ZEN1_DATA_ROOT"/Logs/frontend-*.log 2>/dev/null | head -1)" 2>/dev/null || true
           n() { grep -c "^test-nav: $1\$" e2e-nav.log || true; }
           test "$(n 'P1 right')" = 1
           test "$(n 'P2 left')" = 1
