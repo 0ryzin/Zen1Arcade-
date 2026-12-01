@@ -433,6 +433,7 @@ jobs:
           sleep 3
           timeout 90 $F --skip-intro --test-nav 2>&1 | tee e2e-nav.log | grep -E "test-nav"
           wait $H || true
+          echo "--- frontend logs"; ls "$ZEN1_DATA_ROOT/Logs" | tail -5; tail -n 40 "$(ls -t "$ZEN1_DATA_ROOT"/Logs/zen1-arcade*.log 2>/dev/null | head -1)" 2>/dev/null || true
           n() { grep -c "^test-nav: $1\$" e2e-nav.log || true; }
           test "$(n 'P1 right')" = 1
           test "$(n 'P2 left')" = 1

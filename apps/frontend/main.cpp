@@ -274,6 +274,12 @@ int main(int argc, char* argv[]) {
         QObject::connect(&backend, &Backend::control, &app, [](int player, const QString& name) {
             std::fprintf(stderr, "test-nav: P%d %s\n", player + 1, qPrintable(name));
         });
+        for (int ms : {1000, 4000, 8000})
+            QTimer::singleShot(ms, &app, [&backend, ms] {
+                std::fprintf(stderr, "test-nav: [%d ms] P1 assigned=%d (%s)  P2 assigned=%d (%s)\n", ms,
+                             backend.property("player1Assigned").toBool() ? 1 : 0, qPrintable(backend.property("player1").toString()),
+                             backend.property("player2Assigned").toBool() ? 1 : 0, qPrintable(backend.property("player2").toString()));
+            });
         QTimer::singleShot(16000, &app, [] { QGuiApplication::exit(0); });
     }
 
