@@ -408,6 +408,7 @@ jobs:
           SDL_AUDIO_DRIVER: dummy
           ZEN1_DATA_ROOT: ${{ runner.temp }}/zen1-e2e-root
           LD_LIBRARY_PATH: /opt/sdl3/lib
+          ZEN1_TEST_UINPUT_PANELS: "1"
         run: |
           # Simulated panels only: no physical Arcade1Up cabinet and no Steam Deck were involved.
           set -o pipefail
@@ -431,8 +432,14 @@ jobs:
           T="12:p1:right/0.3,13:p2:left/0.3,14:p2:b6,15:p2:trigger,16:p1:b6,17:p2:b3"
           sudo python3 tools/e2e_input.py "$T" --mirror & H=$!
           sleep 3
+          set +e
           timeout 90 $F --skip-intro --test-nav 2>&1 | tee e2e-nav.log | grep -E "test-nav"
+          code=${PIPESTATUS[0]}
+          set -e
           wait $H || true
+          echo "frontend exit code $code"
+          if [ "$code" != 0 ]; then cat "$ZEN1_DATA_ROOT/Logs/zen1-arcade-crash.txt" 2>/dev/null | tail -40 || true; fi
+          test "$code" = 0
           echo "--- frontend logs"; ls "$ZEN1_DATA_ROOT/Logs" | tail -5; tail -n 40 "$(ls -t "$ZEN1_DATA_ROOT"/Logs/zen1-arcade*.log 2>/dev/null | head -1)" 2>/dev/null || true
           n() { grep -c "^test-nav: $1\$" e2e-nav.log || true; }
           test "$(n 'P1 right')" = 1
