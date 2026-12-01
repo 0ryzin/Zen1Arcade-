@@ -12,7 +12,15 @@ import subprocess
 import sys
 
 # set -> (where it was tested, notes). Empty: no real ROM set has been run.
-TESTED = {}
+TESTED = {
+    "dkong": ("Partly: scripted headless run",
+              "Experimental. The real ROM set (CRCs checked) boots, takes a coin, starts, and the game plays: walking, "
+              "jumping, a full ladder, barrel death, the stage-clear sequence into the rivets screen (reached by "
+              "placing Mario by Pauline) and 100 000 frames of random play without a crash. Driven by a script, "
+              "not played by a person; not tried with a real panel, the Steam Deck or the cabinet. Not every screen "
+              "(pie factory, elevators, rivets completion) has been played through. Sound is a behavioural model of "
+              "the analogue circuits, not heard on speakers: see docs/DONKEY_KONG_SOUND.md."),
+}
 
 KNOWN = {
     "Namco Galaxian": "Sound is Zen1's own approximation of the discrete sound board.",
@@ -25,6 +33,8 @@ KNOWN = {
     "Capcom CPS-2": "Needs the set's own .key file (in current MAME sets). QSound uses Zen1's own tables unless "
                     "qsound.zip (dl-1425.bin) is in Games or BIOS: without it the sound has no 3D effect. "
                     "Three- and four-player games run with two players. Network (SSF2T link) not emulated.",
+    "Nintendo Donkey Kong": "Experimental. Sound is a time-domain model of the board's analogue circuits (docs/DONKEY_KONG_SOUND.md); "
+                            "only the US set 1 is listed; the 8257 DMA copies at once instead of stealing bus cycles.",
     "Capcom 1942": "AY-3-8910 sound through ymfm with Zen1's own speaker filter (MAME uses a circuit model).",
 }
 

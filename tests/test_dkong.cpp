@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Intel 8035 core and the Donkey Kong board, with hand-assembled programs
 // (no commercial ROMs are involved).
+#include "dk_analog.hpp"
 #include "dkong.hpp"
 #include "i8035.hpp"
 #include "zen1_test.hpp"
+
+#include <zen1/emu/games.hpp>
+
+#include <cstdlib>
+#include <memory>
+
+#include <algorithm>
+#include <cmath>
 
 using namespace zen1;
 
@@ -94,4 +103,180 @@ TEST("Donkey Kong: board runs a Z80 program, DMA copies sprite RAM, 8035 drives 
     std::vector<std::int16_t> a;
     m.takeAudio(a);
     CHECK(a.size() > 2 * 48000 * 3 / 61 - 200);
+}
+
+// ---- the analogue sound circuits (no ROMs involved) ----
+namespace {
+using dkong::DkAnalog;
+
+std::vector<double> render(DkAnalog& a, int samples) {
+    std::vector<double> o;
+    for (int i = 0; i < samples; ++i) o.push_back(a.step());
+    return o;
+}
+double rmsOf(const std::vector<double>& v, int from, int to) {
+    double s = 0;
+    for (int i = from; i < to; ++i) s += v[i] * v[i];
+    return std::sqrt(s / (to - from));
+}
+double peakOf(const std::vector<double>& v) {
+    double p = 0;
+    for (double x : v) p = std::max(p, std::fabs(x));
+    return p;
+}
+double pitchOf(const std::vector<double>& v, int from, int to) {   // zero crossings -> Hz
+    int n = 0;
+    for (int i = from + 1; i < to; ++i) n += (v[i - 1] < 0) != (v[i] < 0);
+    return n / 2.0 / ((to - from) / DkAnalog::kRate);
+}
+}  // namespace
+
+TEST("Donkey Kong analogue: idle board is silent and the power-on thump is already settled") {
+    DkAnalog a;
+    auto o = render(a, 48000);
+    CHECK(rmsOf(o, 0, 48000) < 0.002);
+}
+
+TEST("Donkey Kong analogue: stomp is a decaying low burst") {
+    DkAnalog a;
+    a.setStomp(true);
+    auto o = render(a, 48000);
+    CHECK(rmsOf(o, 0, 4800) > 0.05);                              // clearly audible at the start
+    CHECK(rmsOf(o, 43200, 48000) < rmsOf(o, 0, 4800) * 0.1);      // the envelope has died away
+    const double hz = pitchOf(o, 0, 14400);
+    CHECK(hz > 90 && hz < 170);
+    CHECK(peakOf(o) < 1.0);
+}
+
+TEST("Donkey Kong analogue: jump is the 555 tone near its 47 nF/27k/47k frequency, then decays") {
+    // f = 1.44 / ((R1 + 2 R2) C) = 303 Hz with the control voltage at its top.
+    DkAnalog a;
+    a.setJump(true);
+    auto o = render(a, 48000);
+    const double hz = pitchOf(o, 4800, 14400);
+    CHECK(hz > 230 && hz < 320);
+    CHECK(rmsOf(o, 40000, 48000) < rmsOf(o, 0, 4800) * 0.1);
+}
+
+TEST("Donkey Kong analogue: walk gives a short click while its input is held") {
+    DkAnalog a;
+    a.setWalk(true);
+    auto o = render(a, 24000);
+    CHECK(rmsOf(o, 0, 4800) > 0.02);
+    CHECK(rmsOf(o, 14400, 24000) < 0.002);
+}
+
+TEST("Donkey Kong analogue: DAC is linear to 0x40 and carries a 440 Hz note") {
+    auto stepPeak = [](int code) {
+        DkAnalog a;
+        a.setDischarge(true);   // P2 bit 7 high: the DAC passes
+        a.setDac(static_cast<std::uint8_t>(code));
+        return peakOf(render(a, 4800));
+    };
+    const double p1 = stepPeak(0x10), p2 = stepPeak(0x20), p3 = stepPeak(0x40);
+    CHECK(std::fabs(p2 / p1 - 2.0) < 0.1);
+    CHECK(std::fabs(p3 / p2 - 2.0) < 0.1);
+
+    DkAnalog a;
+    a.setDischarge(true);
+    std::vector<double> o;
+    for (int i = 0; i < 48000; ++i) {
+        a.setDac(static_cast<std::uint8_t>(((i / (48000 / 440 / 2)) % 2) ? 0x80 : 0x00));
+        o.push_back(a.step());
+    }
+    const double hz = pitchOf(o, 24000, 48000);
+    CHECK(hz > 430 && hz < 460);
+    CHECK(peakOf(o) < 1.0);
+}
+
+TEST("Donkey Kong analogue: releasing P2 bit 7 lets the DAC output decay") {
+    DkAnalog a;
+    a.setDischarge(true);
+    a.setDac(0x80);
+    render(a, 2400);
+    a.setDischarge(false);
+    auto o = render(a, 26400);
+    CHECK(rmsOf(o, 0, 480) > rmsOf(o, 4800, 12000));
+    CHECK(rmsOf(o, 4800, 12000) > rmsOf(o, 12000, 26400));
+}
+
+TEST("Donkey Kong analogue: reset returns the circuits to silence") {
+    DkAnalog a;
+    a.setStomp(true);
+    a.setJump(true);
+    render(a, 24000);
+    a.reset();
+    auto o = render(a, 4800);
+    CHECK(rmsOf(o, 0, 4800) < 0.002);
+    for (double x : o) CHECK(std::isfinite(x));
+}
+
+// ---- the real game (opt-in) ----
+// The ROM set is copyrighted and is never part of this repository. Point ZEN1_DKONG_ROMS at the
+// folder holding dkong.zip to run this against the real game; without it the test is skipped.
+TEST("Donkey Kong (real ROM set, optional): boots, takes a coin, plays, jumps, climbs and clears the stage") {
+    const char* dir = std::getenv("ZEN1_DKONG_ROMS");
+    if (!dir) return;
+    std::string err;
+    auto mp = emu::createMachine("dkong", dir, &err);
+    CHECK(mp != nullptr);
+    if (!mp) return;
+    auto* m = dynamic_cast<dkong::DkongMachine*>(mp.get());
+    CHECK(m != nullptr);
+    if (!m) return;
+    const auto& w = m->workRam();
+    int f = 0;
+    std::vector<std::int16_t> audio;
+    long audioSamples = 0;
+    auto step = [&](bool right, bool left, bool up, bool jump) {
+        emu::CabinetInput c{};
+        auto& p = c.player[0];
+        p.right = right; p.left = left; p.up = up; p.button[0] = jump;
+        p.coin = f >= 120 && f < 123;
+        p.start = f >= 200 && f < 203;
+        m->setInput(c);
+        m->runFrame();
+        audio.clear();
+        m->takeAudio(audio);
+        audioSamples += static_cast<long>(audio.size());
+        ++f;
+    };
+    auto run = [&](int n, bool r, bool l, bool u, bool j) { for (int i = 0; i < n; ++i) step(r, l, u, j); };
+
+    while (!(w[0x200] == 1 && f > 300) && f < 4000) step(false, false, false, false);   // coin, start, intro
+    CHECK(w[0x200] == 1);                  // Mario is alive: the game started
+    CHECK_EQ(w[0x228], 3);                 // three lives
+    CHECK_EQ(w[0x227], 1);                 // the 25 m girders
+    run(60, false, false, false, false);
+
+    const int x0 = w[0x203];               // walking moves Mario in both directions
+    run(30, true, false, false, false);
+    const int x1 = w[0x203];
+    run(30, false, true, false, false);
+    CHECK(x1 > x0 + 10);
+    CHECK(w[0x203] < x1 - 10);
+
+    const int yFloor = w[0x205];           // a jump rises and lands back on the girder
+    run(3, false, false, false, true);
+    int yMin = yFloor;
+    for (int i = 0; i < 40; ++i) { step(false, false, false, false); yMin = std::min(yMin, static_cast<int>(w[0x205])); }
+    CHECK(yMin < yFloor - 8);
+    CHECK_EQ(static_cast<int>(w[0x205]), yFloor);
+
+    while (w[0x203] < 202) step(true, false, false, false);   // the full ladder at x = 202 lifts Mario a girder
+    const int yBefore = w[0x205];
+    run(12, false, false, true, false);
+    run(120, false, false, true, false);
+    CHECK(static_cast<int>(w[0x205]) < yBefore - 18);
+
+    // The game's own stage-clear code: put Mario next to Pauline and let it run. Level 1 goes from
+    // the girders (1) to the rivets (4).
+    for (int i = 0; i < 400 && w[0x227] == 1; ++i) {
+        if (w[0x200] == 1) { m->write(0x6203, 100); m->write(0x6205, 40); }
+        step(false, false, false, false);
+    }
+    CHECK_EQ(w[0x227], 4);
+    run(300, false, false, false, false);
+    CHECK_EQ(w[0x200], 1);
+    CHECK(audioSamples > 2L * 48000 * f / 61 - 400);   // sound was produced every frame
 }

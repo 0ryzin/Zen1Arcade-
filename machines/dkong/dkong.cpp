@@ -30,7 +30,6 @@ constexpr int kLines = 264;
 constexpr double kCyclesPerLine = 192.0;      // 384 pixel clocks at 6.144 MHz / 2
 constexpr double kSndPerZ80 = 400'000.0 / kZ80Clock;  // 8035: 6 MHz / 15 machine cycles
 constexpr int kRate = 48000;
-constexpr double kPi = 3.14159265358979323846;
 }  // namespace
 
 DkongMachine::DkongMachine(const emu::GameInfo& info, emu::RegionMap regions)
@@ -51,9 +50,9 @@ DkongMachine::DkongMachine(const emu::GameInfo& info, emu::RegionMap regions)
     snd_.io.busRead = [this] { return soundTuneRead(0); };
     snd_.io.movxRead = [this](std::uint8_t off) { return soundTuneRead(off); };
     snd_.io.movxWrite = [](std::uint8_t, std::uint8_t) {};  // speech board: not fitted on Donkey Kong
-    snd_.io.p1Write = [this](std::uint8_t v) { dac_ = v; };
+    snd_.io.p1Write = [this](std::uint8_t v) { dac_ = v; analog_.setDac(v); };
     snd_.io.p2Read = [this] { return vp2Read(); };
-    snd_.io.p2Write = [this](std::uint8_t v) { p2Out_ = v; };
+    snd_.io.p2Write = [this](std::uint8_t v) { p2Out_ = v; analog_.setDischarge((v & 0x80) != 0); };
     snd_.io.t0 = [this] { return ((latch6h_ >> 5) & 1) != 0; };
     snd_.io.t1 = [this] { return ((latch6h_ >> 4) & 1) != 0; };
 
@@ -83,8 +82,7 @@ void DkongMachine::reset() {
     dmaRegs_.fill(0); dmaAddr_.fill(0); dmaFlipFlop_ = false; dmaMode_ = 0;
     dac_ = 0; p2Out_ = 0xff;
     sndCycleAcc_ = sampleAcc_ = 0;
-    dacHp_ = dacLp_ = dacPrevIn_ = 0;
-    fx_ = Fx{};
+    analog_.reset();
     snd_.reset();
     audio_.clear();
 }
@@ -178,11 +176,10 @@ void DkongMachine::write(std::uint16_t a, std::uint8_t v) {
     if (a == 0x7c00) { soundCmd_ = v; return; }
     if (a >= 0x7d00 && a < 0x7d08) {
         const int bit = a & 7;
-        const std::uint8_t before = latch6h_;
         latch6h_ = static_cast<std::uint8_t>((latch6h_ & ~(1 << bit)) | ((v & 1) << bit));
-        if (!(before & 1) && (latch6h_ & 1)) fx_.walkT = 0;
-        if (!(before & 2) && (latch6h_ & 2)) fx_.jumpT = 0;
-        if (!(before & 4) && (latch6h_ & 4)) fx_.stompT = 0;
+        analog_.setWalk(latch6h_ & 1);
+        analog_.setJump((latch6h_ >> 1) & 1);
+        analog_.setStomp((latch6h_ >> 2) & 1);
         return;
     }
     switch (a) {
@@ -291,40 +288,7 @@ void DkongMachine::render() {
     }
 }
 
-double DkongMachine::mixSample() {
-    const double dt = 1.0 / kRate;
-    // DAC: AC-coupled, then the board's low-pass filter.
-    const double in = dac_ / 255.0;
-    dacHp_ = in - dacPrevIn_ + 0.9955 * dacHp_;
-    dacPrevIn_ = in;
-    dacLp_ += 0.30 * (dacHp_ - dacLp_);
-    double out = dacLp_ * 0.9;
-
-    // Walk, jump and stomp: the analogue circuits, approximated.
-    fx_.noiseLp += 0.2 * (((fx_.lfsr = (fx_.lfsr >> 1) | ((((fx_.lfsr >> 0) ^ (fx_.lfsr >> 2)) & 1) << 16)) & 1 ? 1.0 : -1.0) - fx_.noiseLp);
-    if (fx_.walkT >= 0) {
-        const double len = 0.09;
-        fx_.walkPh += 140.0 * dt;
-        fx_.walkPh -= std::floor(fx_.walkPh);
-        out += (fx_.walkPh < 0.5 ? 1.0 : -1.0) * 0.07 * std::max(0.0, 1.0 - fx_.walkT / len);
-        if ((fx_.walkT += dt) > len) fx_.walkT = -1;
-    }
-    if (fx_.jumpT >= 0) {
-        const double len = 0.22;
-        fx_.jumpPh += (110.0 + 220.0 * (fx_.jumpT / len)) * dt;
-        fx_.jumpPh -= std::floor(fx_.jumpPh);
-        out += (fx_.jumpPh < 0.5 ? 1.0 : -1.0) * 0.09 * std::max(0.0, 1.0 - fx_.jumpT / len);
-        if ((fx_.jumpT += dt) > len) fx_.jumpT = -1;
-    }
-    if (fx_.stompT >= 0) {
-        const double len = 0.35;
-        fx_.stompPh += (70.0 - 30.0 * (fx_.stompT / len)) * dt;
-        const double env = std::exp(-fx_.stompT / 0.12);
-        out += (std::sin(2 * kPi * fx_.stompPh) * 0.25 + fx_.noiseLp * 0.12) * env;
-        if ((fx_.stompT += dt) > len) fx_.stompT = -1;
-    }
-    return out;
-}
+double DkongMachine::mixSample() { return analog_.step(); }
 
 void DkongMachine::runFrame() {
     ::z80* z = cpu_.get();
@@ -349,7 +313,7 @@ void DkongMachine::runFrame() {
             sampleAcc_ += dz * samplesPerCycle;
             while (sampleAcc_ >= 1.0) {
                 sampleAcc_ -= 1.0;
-                const auto s = static_cast<std::int16_t>(std::clamp(mixSample() * 24000.0, -32000.0, 32000.0));
+                const auto s = static_cast<std::int16_t>(std::clamp(mixSample() * 32767.0, -32768.0, 32767.0));
                 audio_.push_back(s);
                 audio_.push_back(s);
             }

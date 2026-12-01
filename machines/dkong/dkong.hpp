@@ -3,6 +3,7 @@
 // Nintendo Donkey Kong hardware machine module (see dkong.cpp).
 #pragma once
 
+#include "dk_analog.hpp"
 #include "i8035.hpp"
 
 #include "zen1/emu/games.hpp"
@@ -40,6 +41,7 @@ public:
     mcs48::I8035& soundCpu() { return snd_; }
     std::uint8_t dacValue() const { return dac_; }
     const std::vector<std::uint8_t>& videoRam() const { return vram_; }
+    const std::vector<std::uint8_t>& workRam() const { return ram_; }
 
     static constexpr int kWidth = 256;
     static constexpr int kHeight = 224;
@@ -53,6 +55,7 @@ private:
     std::uint8_t soundTuneRead(std::uint8_t offset);
     std::uint8_t vp2Read() const;
     double mixSample();
+    void applyP2(std::uint8_t v);
 
     emu::GameInfo info_;
     emu::RegionMap regions_;
@@ -78,11 +81,7 @@ private:
     mcs48::I8035 snd_;
     std::uint8_t dac_ = 0, p2Out_ = 0xff;
     double sndCycleAcc_ = 0, sampleAcc_ = 0;
-    double dacHp_ = 0, dacLp_ = 0, dacPrevIn_ = 0;
-    struct Fx {
-        double walkT = -1, jumpT = -1, stompT = -1, walkPh = 0, jumpPh = 0, stompPh = 0, noiseLp = 0;
-        unsigned lfsr = 1;
-    } fx_;
+    DkAnalog analog_;   // walk/jump/stomp circuits, DAC path, mixer and amplifier
     std::vector<std::int16_t> audio_;
 };
 

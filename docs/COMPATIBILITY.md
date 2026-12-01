@@ -19,6 +19,7 @@ that revision, and files shared with a parent set are found in any zip in
 | Namco Galaxian | 5 | 0 |
 | SNK Neo Geo MVS | 122 | 0 |
 | Capcom 1942 | 4 | 0 |
+| Nintendo Donkey Kong | 1 | 1 |
 
 ## Capcom CPS-1
 
@@ -620,6 +621,14 @@ Known issues for all games on this hardware: AY-3-8910 sound through ymfm with Z
 | 1942 (First Version) (1984) | 1942b | ZIP ROM set (needs 1942.zip) | 2 | 8-way | Shot, Loop | Yes | No |  |
 | 1942 (Revision A) (1984) | 1942a | ZIP ROM set (needs 1942.zip) | 2 | 8-way | Shot, Loop | Yes | No |  |
 | 1942 (Williams Electronics license) (1985) | 1942w | ZIP ROM set (needs 1942.zip) | 2 | 8-way | Shot, Loop | Yes | No |  |
+
+## Nintendo Donkey Kong
+
+Known issues for all games on this hardware: Experimental. Sound is a time-domain model of the board's analogue circuits (docs/DONKEY_KONG_SOUND.md); only the US set 1 is listed; the 8257 DMA copies at once instead of stealing bus cycles.
+
+| Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
+|---|---|---|---|---|---|---|---|---|
+| Donkey Kong (US set 1) (1981) | dkong | ZIP ROM set | 2 | 4-way | Jump | Yes | Partly: scripted headless run | Experimental. The real ROM set (CRCs checked) boots, takes a coin, starts, and the game plays: walking, jumping, a full ladder, barrel death, the stage-clear sequence into the rivets screen (reached by placing Mario by Pauline) and 100 000 frames of random play without a crash. Driven by a script, not played by a person; not tried with a real panel, the Steam Deck or the cabinet. Not every screen (pie factory, elevators, rivets completion) has been played through. Sound is a behavioural model of the analogue circuits, not heard on speakers: see docs/DONKEY_KONG_SOUND.md. |
 
 ## Home consoles and handhelds
 
