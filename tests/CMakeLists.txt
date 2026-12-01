@@ -14,8 +14,9 @@ add_executable(zen1_tests
     test_cps2.cpp
     test_c1942.cpp
     test_consoles.cpp
-    test_menu_nav.cpp)
-target_include_directories(zen1_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    test_menu_nav.cpp
+    test_dkong.cpp)
+target_include_directories(zen1_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ../machines/dkong)
 if(TARGET SDL3::SDL3)
     find_package(Threads REQUIRED)
     target_sources(zen1_tests PRIVATE test_sfx.cpp ../apps/frontend/intro_audio.cpp)

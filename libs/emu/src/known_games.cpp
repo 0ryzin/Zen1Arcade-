@@ -16,8 +16,6 @@ const std::vector<KnownGame>& knownGames() {
          "three-Z80 board, Namco 51xx/53xx custom chips"},
         {"frogger", "Frogger", "1981", "Konami", "Konami Galaxian-based", 2, "4-way", 0, "",
          "Galaxian-style video and the AY-3-8910 sound board"},
-        {"dkong", "Donkey Kong", "1981", "Nintendo", "Nintendo Radar Scope", 2, "4-way", 1, "",
-         "Intel 8035 sound CPU and the analogue sound circuits"},
         {"invaders", "Space Invaders", "1978", "Taito / Midway", "Midway 8080", 2, "2-way", 1, "",
          "Intel 8080 CPU and the analogue sound circuits"},
         {"gng", "Ghosts'n Goblins", "1985", "Capcom", "Capcom Ghosts'n Goblins", 2, "8-way", 2, "",

@@ -11,6 +11,7 @@
 #include "c1942.hpp"
 #include "consoles.hpp"
 #include "cps1.hpp"
+#include "dkong.hpp"
 #include "galaxian.hpp"
 #include "neogeo.hpp"
 #include "pacman.hpp"
@@ -39,6 +40,7 @@ const Module kModules[] = {
     {galaxian::moduleGames, galaxian::moduleRomFiles, galaxian::moduleCreate},
     {neogeo::moduleGames, neogeo::moduleRomFiles, neogeo::moduleCreate, neogeo::moduleMissing},
     {c1942::moduleGames, c1942::moduleRomFiles, c1942::moduleCreate},
+    {dkong::moduleGames, dkong::moduleRomFiles, dkong::moduleCreate},
 };
 }  // namespace
 
