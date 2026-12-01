@@ -333,7 +333,15 @@ void Cps1Machine::z80Write(std::uint16_t a, std::uint8_t v) {
 void Cps1Machine::runSoundUntil(double target) {
     ::z80* z = z80_.get();
     while (static_cast<double>(z->cyc) < target) {
-        if (ym_->irq && !z->int_pending) z80_gen_int(z, 0xff);
+        // The YM interrupt is a level: it is requested while the chip's flag is
+        // set and withdrawn the moment the Z80 clears the flag. A request that is
+        // still latched after the flag went low would interrupt the driver again
+        // right after its handler returns, in the middle of a register write.
+        if (ym_->irq) {
+            if (!z->int_pending) z80_gen_int(z, 0xff);
+        } else {
+            z->int_pending = 0;
+        }
         z80_step(z);
     }
 }

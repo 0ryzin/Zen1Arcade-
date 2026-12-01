@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Neo Geo machine tests with a hand-written 68000 "BIOS", a hand-written
 // Z80 sound program and synthetic graphics. No SNK data is used.
+#include <cstdio>
 #include "neogeo.hpp"
 #include "zen1/emu/games.hpp"
 #include "zen1_test.hpp"
@@ -131,4 +132,33 @@ TEST("Neo Geo: 120+ standard MVS games listed, needing neogeo.zip") {
     int n = 0;
     for (const auto& x : emu::supportedGames()) n += x.system == "SNK Neo Geo MVS";
     CHECK(n >= 120);
+}
+
+TEST("Neo Geo: the YM2610 timer interrupt is a level, one handler run per timer tick") {
+    // Regression: a request still latched in the Z80 after the handler cleared the
+    // YM flag interrupted the sound driver again right after RETI, in the middle of
+    // a YM register write (the address latch was then wrong and Metal Slug's sound
+    // driver stopped its own timer for good).
+    auto r = regions();
+    auto& z = r["audiobios"];
+    const std::uint8_t init[] = {
+        0x31, 0xff, 0xff,                    // LD SP,FFFFh
+        0x3e, 0x24, 0xd3, 0x04, 0x3e, 0x00, 0xd3, 0x05,   // timer A high = 0
+        0x3e, 0x25, 0xd3, 0x04, 0x3e, 0x00, 0xd3, 0x05,   // timer A low = 0 (the longest period)
+        0x3e, 0x27, 0xd3, 0x04, 0x3e, 0x15, 0xd3, 0x05,   // load + enable timer A
+        0xed, 0x56, 0xfb,                    // IM 1 ; EI
+        0x18, 0xfe};                         // JR $
+    std::copy(std::begin(init), std::end(init), z.begin());
+    const std::uint8_t isr[] = {
+        0x3e, 0x27, 0xd3, 0x04, 0x3e, 0x35, 0xd3, 0x05,   // reset the timer A flag, keep it running
+        0x21, 0x00, 0xf8, 0x34,              // INC (F800h)
+        0xfb, 0xed, 0x4d};                   // EI ; RETI
+    std::copy(std::begin(isr), std::end(isr), z.begin() + 0x38);
+    emu::GameInfo info;
+    neogeo::NeoGeoMachine m(info, std::move(r));
+    for (int i = 0; i < 30; ++i) m.runFrame();
+    const int ticks = m.z80Read(0xf800);
+    // 30 frames is about 0.5 s: timer A with its longest period ticks 27 times
+    // (a handler that ran twice per tick, the bug, counted 54).
+    CHECK(ticks >= 24 && ticks <= 30);
 }

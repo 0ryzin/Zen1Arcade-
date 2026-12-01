@@ -614,7 +614,15 @@ void NeoGeoMachine::updateNmi() {
 void NeoGeoMachine::runZ80Until(double cycle) {
     ::z80* z = z80_.get();
     while (z80Cycle_ < cycle) {
-        if (ym_->irq && !z->int_pending) z80_gen_int(z, 0xff);
+        // The YM interrupt is a level: it is requested while the chip's flag is
+        // set and withdrawn the moment the Z80 clears the flag. A request that is
+        // still latched after the flag went low would interrupt the driver again
+        // right after its handler returns, in the middle of a register write.
+        if (ym_->irq) {
+            if (!z->int_pending) z80_gen_int(z, 0xff);
+        } else {
+            z->int_pending = 0;
+        }
         const unsigned long before = z->cyc;
         z80_step(z);
         z80Cycle_ += static_cast<double>(z->cyc - before);
