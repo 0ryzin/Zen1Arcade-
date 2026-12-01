@@ -13,7 +13,14 @@ add_executable(zen1_tests
     test_gesture.cpp
     test_cps2.cpp
     test_c1942.cpp
-    test_consoles.cpp)
+    test_consoles.cpp
+    test_menu_nav.cpp)
 target_include_directories(zen1_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(TARGET SDL3::SDL3)
+    find_package(Threads REQUIRED)
+    target_sources(zen1_tests PRIVATE test_sfx.cpp ../apps/frontend/intro_audio.cpp)
+    target_include_directories(zen1_tests PRIVATE ../apps/frontend)
+    target_link_libraries(zen1_tests PRIVATE SDL3::SDL3 Threads::Threads)
+endif()
 target_link_libraries(zen1_tests PRIVATE zen1::common zen1::input zen1::display zen1::machines)
 add_test(NAME zen1_tests COMMAND zen1_tests)

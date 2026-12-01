@@ -70,7 +70,15 @@ Window {
         if (!zen1.settings.insertCoin) page = "library"
         else if (!externalClock) idleClock.restart()
     }
-    function input(name) {
+    // name: the menu event; player: 0 = Player 1's panel (or the Deck / keyboard),
+    // 1 = Player 2's panel. Both panels drive the menus, but the second panel
+    // only sends moves, confirm/back and its player button; its gameplay
+    // buttons stay silent. "playerDown" and "shoulderL/R" are for the player
+    // choice only.
+    function input(name, player) {
+        const fromP2 = player === 1
+        if (fromP2 && page !== "attract" && !zen1.player2MenuEvent(name)) return
+        if ((name === "playerDown" || name === "shoulderL" || name === "shoulderR") && page !== "controls" && page !== "attract") return
         if (page === "attract") {
             if (introPlaying) {
                 if (!zen1.settings.introSkippable || externalClock) return
@@ -84,7 +92,7 @@ Window {
         if (zen1.engineRunning) return
         if (page === "library") library.handle(name)
         else if (page === "settings") settings.handle(name)
-        else if (page === "controls") controls.handle(name)
+        else if (page === "controls") controls.handle(name, fromP2 ? 1 : 0)
         else if (page === "buttons") buttons.handle(name)
         else if (page === "artwork") artworkPage.handle(name)
         else if (page === "test") test.handle(name)
@@ -107,7 +115,7 @@ Window {
 
     Connections {
         target: zen1
-        function onControl(player, name) { if (player === 0) root.input(name) }
+        function onControl(player, name) { root.input(name, player) }
         function onGameExited() { root.requestActivate(); library.restoreSelection() }
     }
 
@@ -130,6 +138,8 @@ Window {
             map[Qt.Key_1] = "player"
             if (event.key === Qt.Key_Minus) { zen1.volumeStep(-1); event.accepted = true; return }
             if (event.key === Qt.Key_Equal || event.key === Qt.Key_Plus) { zen1.volumeStep(1); event.accepted = true; return }
+            if (event.key === Qt.Key_2) { root.input("playerDown", 1); root.input("player", 1); event.accepted = true; return }
+            if (event.key === Qt.Key_1) { root.input("playerDown", 0); root.input("player", 0); event.accepted = true; return }
             const name = map[event.key]
             if (name) { root.input(name); event.accepted = true }
             else if (root.page === "attract") root.input("lp")
@@ -200,6 +210,7 @@ Window {
     // Start-up scene: the intro, settling into INSERT COIN (one scene)
     Attract {
         id: scene
+        objectName: "attractScene"
         anchors.fill: parent
         visible: opacity > 0
         opacity: root.page === "attract" ? 1 : 0

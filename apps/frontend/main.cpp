@@ -233,6 +233,50 @@ int main(int argc, char* argv[]) {
         }
     }
 
+    if (args.contains(QStringLiteral("--test-attract"))) {
+        // CI probe of the INSERT COIN screen: samples the blink for 7 s of wall
+        // clock and counts its changes (about 14 in a healthy 1 s cycle), and
+        // reports a coin as soon as one is accepted. Needs neither a panel nor
+        // working audio.
+        struct Probe { int samples = 0, transitions = 0, last = -1; bool coin = false; };
+        auto* probe = new Probe;
+        auto* timer = new QTimer(&app);
+        timer->setInterval(50);
+        const bool wantCoin = args.contains(QStringLiteral("--test-attract-coin"));
+        QObject::connect(timer, &QTimer::timeout, &app, [&engine, probe, wantCoin, timer] {
+            const auto roots = engine.rootObjects();
+            if (roots.isEmpty()) return;
+            QObject* sc = roots[0]->findChild<QObject*>(QStringLiteral("attractScene"));
+            if (!sc || !sc->property("settled").toBool()) return;
+            if (sc->property("starting").toBool() && !probe->coin) {
+                probe->coin = true;
+                std::fprintf(stderr, "test-attract: coin accepted (credits %d)\n", sc->property("credits").toInt());
+                if (wantCoin) { std::fflush(stderr); QGuiApplication::exit(0); return; }
+            }
+            if (wantCoin) return;
+            const int lvl = sc->property("blinkLevel").toBool() ? 1 : 0;
+            if (probe->last >= 0 && lvl != probe->last) ++probe->transitions;
+            probe->last = lvl;
+            if (++probe->samples >= 140) {
+                timer->stop();
+                std::fprintf(stderr, "test-attract: %d samples, %d blink changes in 7 s\n", probe->samples, probe->transitions);
+                std::fflush(stderr);
+                QGuiApplication::exit(probe->transitions >= 10 ? 0 : 8);
+            }
+        });
+        timer->start();
+        if (wantCoin)
+            QTimer::singleShot(25000, &app, [] { std::fprintf(stderr, "test-attract: no coin within 25 s\n"); QGuiApplication::exit(9); });
+    }
+    if (args.contains(QStringLiteral("--test-nav"))) {
+        // CI: log every menu event the panels and the Deck produce (before the
+        // screens see them), then quit.
+        QObject::connect(&backend, &Backend::control, &app, [](int player, const QString& name) {
+            std::fprintf(stderr, "test-nav: P%d %s\n", player + 1, qPrintable(name));
+        });
+        QTimer::singleShot(16000, &app, [] { QGuiApplication::exit(0); });
+    }
+
     if (!recordDir.isEmpty()) {
         // Step the intro clock frame by frame and save each frame.
         QDir().mkpath(recordDir);

@@ -108,7 +108,7 @@ private:
     void closeAll();
     void repeatTick(int player);
     zen1::input::Resolved deckResolved(const Watched& w) const;
-    void menuEvents(int player, const zen1::input::Resolved& before, const zen1::input::Resolved& now);
+    void menuEvents(int player, const zen1::input::Resolved& before, const zen1::input::Resolved& now, bool deck);
 
     QString controlsFile_;
     std::vector<std::unique_ptr<Watched>> watched_;

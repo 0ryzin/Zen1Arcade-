@@ -6,6 +6,7 @@
 // scaled to the chosen intro length.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -26,12 +27,21 @@ private:
     void* stream_ = nullptr;
 };
 
-// Plays the sound effects; overlapping sounds each get their own stream.
+// Plays the sound effects. play() only queues the request: a worker thread
+// synthesises (once per effect, then cached) and opens the audio stream, so a
+// slow or absent audio device can never stall a frame or a menu press.
+// Overlapping sounds each get their own stream.
 class SfxPlayer {
 public:
+    SfxPlayer();
     ~SfxPlayer();
     void play(const std::string& name, float volume = 1.0f);
+    // For tests: blocks until everything queued has been handed to the device.
+    void waitIdle();
+    int played() const { return played_.load(); }
 
 private:
-    std::vector<void*> streams_;
+    struct Impl;
+    Impl* impl_ = nullptr;
+    std::atomic<int> played_{0};
 };

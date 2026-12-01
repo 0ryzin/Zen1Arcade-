@@ -25,24 +25,29 @@ Item {
     Connections { target: zen1; function onChanged() { page.devs = zen1.devices } }
     onVisibleChanged: if (visible) { devs = zen1.devices; focusArea = "menu"; choosing = false }
 
-    function handle(name) {
+    // The player choice follows the rules in zen1/input/menu_nav.hpp: either
+    // joystick (or the Deck's LT/RT, or the arrow keys) moves, a player's own
+    // button picks that player, gameplay buttons do nothing.
+    function pick(name, from) {
+        const r = zen1.pickerEvent(from, name)
+        choice = r.choice
+        if (r.kind === "move") zen1.sfx("move")
+        else if (r.kind === "confirm") {
+            choosing = false
+            if (choice < 3) { zen1.sfx("select"); zen1.assignDevice(devs[devSel].index, choice) }
+            else zen1.sfx("back")
+        } else if (r.kind === "cancel") { choosing = false; zen1.sfx("back") }
+    }
+
+    function handle(name, from) {
         if (zen1.captureActive) return
         if (focusArea === "devices") {
-            if (choosing) {
-                if (name === "left") { choice = (choice + 3) % 4; zen1.sfx("move") }
-                else if (name === "right") { choice = (choice + 1) % 4; zen1.sfx("move") }
-                else if (name === "lp" || name === "player") {
-                    choosing = false
-                    if (choice < 3) zen1.assignDevice(devs[devSel].index, choice)
-                    else zen1.sfx("back")
-                } else if (name === "lk") { choosing = false; zen1.sfx("back") }
-                return
-            }
+            if (choosing) { pick(name, from === 1 ? 1 : 0); return }
             if (name === "up") { devSel = Math.max(0, devSel - 1); zen1.sfx("move") }
             else if (name === "down") { devSel = Math.min(devs.length - 1, devSel + 1); zen1.sfx("move") }
             else if ((name === "lp" || name === "player") && devs.length > 0) {
                 if (!devs[devSel].candidate) { zen1.sfx("error"); zen1.assignDevice(devs[devSel].index, 0); return }
-                choice = 0; choosing = true; zen1.sfx("select")
+                zen1.pickerReset(0); choice = 0; choosing = true; zen1.sfx("select")
             } else if (name === "lk" || name === "left") { focusArea = "menu"; zen1.sfx("back") }
             return
         }
@@ -114,7 +119,7 @@ Item {
             model: page.devs
             Rectangle {
                 readonly property bool on: page.focusArea === "devices" && index === page.devSel
-                width: parent.width; height: on && page.choosing ? Theme.px(150) : Theme.px(96)
+                width: parent.width; height: on && page.choosing ? Theme.px(178) : Theme.px(96)
                 color: on ? Qt.rgba(0.16, 0.9, 1, 0.14) : Qt.rgba(1, 1, 1, 0.04)
                 border.color: on ? Theme.cyan : modelData.player > 0 ? Theme.green : "#2a2838"
                 border.width: Math.max(2, Theme.px(on ? 3 : 2))
@@ -136,6 +141,12 @@ Item {
                     text: modelData.note + (modelData.port ? "   port " + modelData.port : "   " + modelData.node)
                     font.family: Theme.mono; font.pixelSize: Theme.px(20)
                     color: modelData.player > 0 ? Theme.green : modelData.candidate ? Theme.dim : Theme.amber
+                }
+                PixelText {
+                    visible: parent.on && page.choosing
+                    x: Theme.px(12); y: Theme.px(146)
+                    text: "STICK OR LT/RT MOVE   1P / 2P BUTTON CHOOSES THAT PLAYER   LP OK  LK CANCEL"
+                    size: 7; color: Theme.dim
                 }
                 Row {
                     visible: parent.on && page.choosing

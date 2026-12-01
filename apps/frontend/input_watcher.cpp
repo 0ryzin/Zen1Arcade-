@@ -175,10 +175,19 @@ Resolved InputWatcher::deckResolved(const Watched& w) const {
     return r;
 }
 
-void InputWatcher::menuEvents(int player, const Resolved& before, const Resolved& now) {
+void InputWatcher::menuEvents(int player, const Resolved& before, const Resolved& now, bool deck) {
     for (int a = 0; a < 6; ++a)
-        if (now.button[static_cast<size_t>(a)] && !before.button[static_cast<size_t>(a)])
+        if (now.button[static_cast<size_t>(a)] && !before.button[static_cast<size_t>(a)]) {
             emit control(player, QString::fromLatin1(kActionNames[a]));
+            // The Deck's shoulder buttons (LT/RT as Steam Input presents them)
+            // also move choices; the cabinet's gameplay buttons never do.
+            if (deck && a == 4) emit control(player, QStringLiteral("shoulderL"));
+            if (deck && a == 5) emit control(player, QStringLiteral("shoulderR"));
+        }
+    // The dedicated player button, the moment it goes down: lets a screen
+    // show the choice at once. The press itself arrives later as "player",
+    // once it is known to be a single press and not a volume double-press.
+    if (now.player && !before.player) emit control(player, QStringLiteral("playerDown"));
     // A separate START or COIN button acts like the player button in menus.
     if ((now.start && !before.start) || (now.coin && !before.coin)) emit control(player, QStringLiteral("player"));
     if (suppressed_[static_cast<size_t>(player)]) return;
@@ -242,7 +251,7 @@ void InputWatcher::readEvents(Watched& w) {
             const auto r = w.deck ? deckResolved(w) : resolve(maps_[static_cast<size_t>(p)], snap);
             const auto before = w.lastResolved[static_cast<size_t>(p)];
             w.lastResolved[static_cast<size_t>(p)] = r;
-            menuEvents(p, before, r);
+            menuEvents(p, before, r, w.deck);
             if (w.fd < 0) return;
         }
     }

@@ -398,6 +398,45 @@ jobs:
           grep -q "volume 100 -> 50" "$L"
           grep -q "exit: frames" "$L"
 
+      - name: "End-to-end arcade menus (simulated panels): Insert Coin blink, coin buttons, joystick events, no duplicates"
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+          SDL_VIDEO_DRIVER: offscreen
+          SDL_RENDER_DRIVER: software
+          SDL_AUDIO_DRIVER: dummy
+          ZEN1_DATA_ROOT: ${{ runner.temp }}/zen1-e2e-root
+          LD_LIBRARY_PATH: /opt/sdl3/lib
+        run: |
+          # Simulated panels only: no physical Arcade1Up cabinet and no Steam Deck were involved.
+          set -o pipefail
+          F=build/apps/frontend/zen1-arcade
+          echo "== INSERT COIN keeps blinking with no controls connected and sound working"
+          timeout 90 $F --skip-intro --test-attract 2>&1 | grep -E "test-attract"
+          echo "== ... and with no usable audio device at all (animation must not depend on sound)"
+          SDL_AUDIO_DRIVER=nonexistent timeout 90 $F --skip-intro --test-attract 2>&1 | grep -E "test-attract"
+          for who in p1 p2; do
+            echo "== a coin from the $who panel's dedicated button"
+            sudo python3 tools/e2e_input.py "7:$who:b6" --mirror & H=$!
+            timeout 90 $F --skip-intro --test-attract --test-attract-coin 2>&1 | tee "e2e-coin-$who.log" | grep -E "test-attract"
+            wait $H || true
+            grep -q "test-attract: coin accepted" "e2e-coin-$who.log"
+          done
+          echo "== joystick and button events from both panels, with Steam's virtual pad mirroring every press"
+          T="7:p1:right/0.3,8:p2:left/0.3,9:p2:b6,10:p2:trigger,11:p1:b6,12:p2:b3"
+          sudo python3 tools/e2e_input.py "$T" --mirror & H=$!
+          timeout 90 $F --skip-intro --test-nav 2>&1 | tee e2e-nav.log | grep -E "test-nav"
+          wait $H || true
+          n() { grep -c "^test-nav: $1\$" e2e-nav.log || true; }
+          test "$(n 'P1 right')" = 1
+          test "$(n 'P2 left')" = 1
+          test "$(n 'P2 playerDown')" = 1
+          test "$(n 'P2 player')" = 1
+          test "$(n 'P1 playerDown')" = 1
+          test "$(n 'P1 player')" = 1
+          test "$(n 'P2 lp')" = 1
+
       - name: Static diagnostic tool
         run: |
           cmake -S . -B build-diag -G Ninja -DCMAKE_BUILD_TYPE=Release \

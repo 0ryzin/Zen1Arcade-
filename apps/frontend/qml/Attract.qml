@@ -47,7 +47,7 @@ Item {
     function frac(x) { return x - Math.floor(x) }
     function hash(n) { return frac(Math.sin(n * 127.1 + 311.7) * 43758.5453) }
 
-    function reset() { starting = false; credits = 0; reported = false }
+    function reset() { starting = false; credits = 0; reported = false; promptHeard = false }
     function handle(name) {
         if (starting) return
         starting = true
@@ -57,10 +57,29 @@ Item {
         startTimer.start()
     }
     Timer { id: startTimer; interval: 1200; onTriggered: sc.done() }
-    Timer {  // a quiet attract bleep now and then while it waits
-        interval: 12000; running: sc.visible && sc.settled && sc.coinEnabled && !sc.starting; repeat: true
+    Timer {  // a very quiet attract bleep once in a while (not a loop of beeps)
+        interval: 45000; running: sc.visible && sc.settled && sc.coinEnabled && !sc.starting; repeat: true
         onTriggered: zen1.sfx("ambience")
     }
+
+    // ---- The INSERT COIN blink ----------------------------------------------
+    // Live, the blink runs on its own timer, so it never depends on the intro
+    // clock, on the sound, or on any controller being connected, and goes on
+    // for as long as the screen idles. Recordings and fixed-time renders
+    // (externalClock) keep the blink as a pure function of `time`.
+    readonly property bool deterministic: launchOptions.recording || launchOptions.introTime >= 0
+    property bool blinkOn: true
+    readonly property bool blinking: visible && settled && coinEnabled && !starting && !deterministic
+    Timer {
+        interval: sc.blinkOn ? 640 : 360   // on 0.64 s, off 0.36 s: the cabinet's 1 s cycle
+        running: sc.blinking; repeat: true
+        onTriggered: sc.blinkOn = !sc.blinkOn
+    }
+    onBlinkingChanged: blinkOn = true
+    // The prompt arriving, once per intro (a subtle blip, live only).
+    property bool promptHeard: false
+    readonly property bool promptDue: !deterministic && coinEnabled && !starting && t >= 3400
+    onPromptDueChanged: if (promptDue && !promptHeard) { promptHeard = true; zen1.sfx("prompt") }
 
     // ---- Glitch: rows of the logo jump sideways for a moment ----------------
     // Two jolts in the intro (on the synth stabs) and a short one every 9 s
@@ -366,6 +385,7 @@ Item {
 
     // ---- The idle state ------------------------------------------------------
     readonly property real idleIn: sc.seg(3400, 3900)
+    readonly property bool blinkLevel: (sc.settled && !sc.deterministic) ? sc.blinkOn : ((sc.time - 3400 * sc.s) % 1000 < 640)
 
     NeonText {
         id: coinText
@@ -378,7 +398,7 @@ Item {
         color: sc.starting ? "#eafcff" : Theme.amber
         glowColor: sc.starting ? Theme.cyan : "#ff8a00"
         opacity: sc.starting ? (Math.floor((sc.time - sc.startAt) / 90) % 2 ? 1 : 0.35)
-                             : sc.idleIn * ((sc.time - 3400 * sc.s) % 1000 < 640 ? 1 : 0.06)
+                             : sc.idleIn * (sc.blinkLevel ? 1 : 0.06)
     }
     PixelText {
         anchors.horizontalCenter: parent.horizontalCenter

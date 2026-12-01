@@ -13,6 +13,7 @@
 #include "zen1/input/calibration.hpp"
 #include "zen1/input/gesture.hpp"
 #include "zen1/input/mapping.hpp"
+#include "zen1/input/menu_nav.hpp"
 
 #include <QElapsedTimer>
 #include <QFileSystemWatcher>
@@ -105,6 +106,11 @@ public:
     Q_INVOKABLE void playIntroSound(double seconds);
     Q_INVOKABLE void stopIntroSound();
     Q_INVOKABLE void sfx(const QString& name);
+    // Player choice (Player 1 / Player 2 / Both / Cancel): the rules live in
+    // zen1/input/menu_nav.hpp. Returns {kind: none|move|confirm|cancel, choice}.
+    Q_INVOKABLE void pickerReset(int choice = 0);
+    Q_INVOKABLE bool player2MenuEvent(const QString& name) const { return zen1::input::player2MenuEvent(name.toStdString()); }
+    Q_INVOKABLE QVariantMap pickerEvent(int fromPlayer, const QString& name);
     Q_INVOKABLE void refreshControllers();
     Q_INVOKABLE void startAssign(int player);
     Q_INVOKABLE void startRemap(int player);
@@ -192,6 +198,9 @@ private:
     InputWatcher input_;
     IntroAudioPlayer introAudio_;
     SfxPlayer sfx_;
+    zen1::input::MenuDebounce debounce_;
+    zen1::input::PlayerPicker picker_;
+    void deliverControl(int player, const QString& name);
     QLocalServer server_;
     QPointer<QLocalSocket> link_;
     QProcess* engine_ = nullptr;

@@ -111,11 +111,34 @@ follows plug and unplug itself.
 
 ## Menus
 
-- Player 1 drives the menus: stick to move, Light Punch to choose, Light
-  Kick to go back.
-- With no Player 1 panel assigned, the Steam Deck's own controls drive the
-  menus (A choose, B back, Start = 1P button, View = 2P button). They are
-  never assigned as a cabinet player.
+- Either panel's stick moves through the menus; Light Punch chooses and
+  Light Kick goes back. Player 2's other gameplay buttons (and Player 1's on
+  the player screens) do nothing in the menus.
+- With no Player 1 panel assigned, the Steam Deck's own controls drive the (A choose, B back, Start = 1P, View = 2P)
+  menus (they are never a player).
+- Duplicate presses (Steam mirroring a press as a virtual pad as well) are
+  dropped within 35 ms; a held direction repeats after 380 ms, then every
+  110 ms.
+
+### Choosing a player (Controllers > Choose from detected list)
+
+PLAYER 1 / PLAYER 2 / BOTH PLAYERS / CANCEL. Either stick (left/right), the
+Deck's LT/RT (LB/RB) or the arrow keys move the highlight; it steps at most
+every 250 ms and stops at the ends, so holding a direction does not race
+across. Player 1's own button picks Player 1 and Player 2's own button picks
+Player 2: the highlight jumps the moment the button goes down and the choice
+is made when it is known to be a single press (a double press is the volume
+control). Light Punch confirms the highlighted entry, Light Kick cancels.
+Keys 1 and 2 on a keyboard act as the two player buttons.
+
+### INSERT COIN
+
+The prompt blinks on its own timer (0.64 s on, 0.36 s off) for as long as the
+screen idles; it needs no controller and no sound. Any panel's button (or the
+Deck, or the keyboard) drops the coin. Interface sounds are synthesised by
+Zen1 (no sample files), play on a worker thread, and have their own switch
+and volume under Settings: "Menu sounds", "Menu sound volume", "Insert Coin
+sounds". Music and game audio are separate.
 
 ## Control screens (SETUP > Controllers)
 

@@ -4,6 +4,11 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <condition_variable>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -105,6 +110,11 @@ std::vector<std::int16_t> synthSfx(const std::string& name, int rate) {
         square(b, 0.0, 0.07, 1318.51, 0.5, 0.035, -0.3);
         square(b, 0.14, 0.07, 1760.0, 0.5, 0.035, 0.3);
         crush(b, 0, 0.4, 3);
+    } else if (name == "prompt") {
+        // The INSERT COIN prompt arriving: two soft rising blips, quieter than a menu move.
+        square(b, 0.0, 0.06, 880.0, 0.5, 0.05, -0.2);
+        square(b, 0.07, 0.10, 1318.51, 0.5, 0.05, 0.2);
+        crush(b, 0, 0.3, 3);
     } else if (name == "start") {
         const double up[] = {523.25, 659.25, 783.99, 1046.5};
         for (int k = 0; k < 4; ++k) square(b, k * 0.06, 0.1, up[k], 0.5, 0.09, 0);
@@ -227,30 +237,82 @@ void IntroAudioPlayer::stop() {
     stream_ = nullptr;
 }
 
+struct SfxPlayer::Impl {
+    struct Req { std::string name; float volume; };
+    std::mutex m;
+    std::condition_variable cv, idle;
+    std::deque<Req> q;
+    bool stop = false, busy = false;
+    std::vector<void*> streams;
+    std::map<std::string, std::vector<std::int16_t>> cache;
+    std::thread worker;
+};
+
+SfxPlayer::SfxPlayer() : impl_(new Impl) {
+    impl_->worker = std::thread([this] {
+        Impl& d = *impl_;
+        std::unique_lock<std::mutex> lock(d.m);
+        for (;;) {
+            d.cv.wait(lock, [&] { return d.stop || !d.q.empty(); });
+            if (d.stop) break;
+            const Impl::Req r = d.q.front();
+            d.q.pop_front();
+            d.busy = true;
+            lock.unlock();
+            // Recycle finished streams; too many at once cuts the oldest short.
+            for (auto it = d.streams.begin(); it != d.streams.end();) {
+                auto* st = static_cast<SDL_AudioStream*>(*it);
+                if (SDL_GetAudioStreamQueued(st) <= 0 || d.streams.size() > 6) {
+                    SDL_DestroyAudioStream(st);
+                    it = d.streams.erase(it);
+                } else {
+                    ++it;
+                }
+            }
+            if (SDL_WasInit(SDL_INIT_AUDIO) || SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+                constexpr int kRate = 48000;
+                const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, kRate};
+                if (SDL_AudioStream* st = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr)) {
+                    auto it = d.cache.find(r.name);
+                    if (it == d.cache.end()) it = d.cache.emplace(r.name, synthSfx(r.name, kRate)).first;
+                    const auto& pcm = it->second;
+                    SDL_SetAudioStreamGain(st, r.volume);
+                    SDL_PutAudioStreamData(st, pcm.data(), static_cast<int>(pcm.size() * 2));
+                    SDL_FlushAudioStream(st);
+                    SDL_ResumeAudioStreamDevice(st);
+                    d.streams.push_back(st);
+                    ++played_;
+                }
+            }
+            lock.lock();
+            d.busy = false;
+            d.idle.notify_all();
+        }
+        for (void* s : d.streams) SDL_DestroyAudioStream(static_cast<SDL_AudioStream*>(s));
+        d.streams.clear();
+    });
+}
+
 SfxPlayer::~SfxPlayer() {
-    for (void* s : streams_) SDL_DestroyAudioStream(static_cast<SDL_AudioStream*>(s));
+    {
+        std::lock_guard<std::mutex> lock(impl_->m);
+        impl_->stop = true;
+    }
+    impl_->cv.notify_all();
+    if (impl_->worker.joinable()) impl_->worker.join();
+    delete impl_;
 }
 
 void SfxPlayer::play(const std::string& name, float volume) {
-    if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) return;
-    // Recycle finished streams; a new "move" cuts the previous one short.
-    for (auto it = streams_.begin(); it != streams_.end();) {
-        auto* st = static_cast<SDL_AudioStream*>(*it);
-        if (SDL_GetAudioStreamQueued(st) <= 0 || streams_.size() > 6) {
-            SDL_DestroyAudioStream(st);
-            it = streams_.erase(it);
-        } else {
-            ++it;
-        }
+    {
+        std::lock_guard<std::mutex> lock(impl_->m);
+        if (impl_->q.size() >= 8) impl_->q.pop_front();  // never build up a backlog of blips
+        impl_->q.push_back({name, volume});
     }
-    constexpr int kRate = 48000;
-    const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, kRate};
-    SDL_AudioStream* st = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-    if (!st) return;
-    const auto pcm = synthSfx(name, kRate);
-    SDL_SetAudioStreamGain(st, volume);
-    SDL_PutAudioStreamData(st, pcm.data(), static_cast<int>(pcm.size() * 2));
-    SDL_FlushAudioStream(st);
-    SDL_ResumeAudioStreamDevice(st);
-    streams_.push_back(st);
+    impl_->cv.notify_one();
+}
+
+void SfxPlayer::waitIdle() {
+    std::unique_lock<std::mutex> lock(impl_->m);
+    impl_->idle.wait(lock, [&] { return impl_->q.empty() && !impl_->busy; });
 }

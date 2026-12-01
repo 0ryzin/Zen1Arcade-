@@ -6,6 +6,7 @@ Automatic build of `main`.
 - **Mega Drive**: `.smd` dumps and battery saves. **Game Gear** stereo and **SG-1000** verified with Zen1's own test cartridges.
 - **Save states**: F5 saves, F9 loads (GBA, N64, 2600, 7800, 32X, PC Engine CD, SNES chip games).
 - **BIOS folder**: a folder per system and a README naming every file; a game whose BIOS is missing is listed as incomplete with the file it needs, and starting it explains where to put it. Zen1 never includes BIOS files: ares's bundled firmware is removed from Zen1's copy.
+- **Arcade menus**: both panels' sticks move through the menus and the Player 1 / Player 2 choice; each player's own button picks that player (the Deck's LT/RT and the keyboard still work); duplicate Steam presses are dropped. **INSERT COIN** blinks on its own timer for as long as it idles, with a soft arrival blip; interface sounds are generated on a worker thread so they never hold up a frame. **Game audio**: ares systems (2600, SNES chip games, 32X, PC Engine CD, N64) no longer run up to twice as fast.
 - **Fixes**: Zen1 could crash when a panel button started a game or finished a P1/P2 assignment (input devices were freed while being read); P1/P2 assignment no longer cancels on Steam's mirrored presses; games are full screen with no purple frame; panels plugged in while the library is open are picked up.
 - Verified only with automated tests, test cartridges and homebrew; not yet on the Steam Deck, the cabinet or with commercial games. Nintendo Switch is still not emulated.
 

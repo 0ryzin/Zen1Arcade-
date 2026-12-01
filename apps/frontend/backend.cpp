@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
+#include "zen1/input/menu_nav.hpp"
+#include "zen1/input/sfx_policy.hpp"
 
 #include "zen1/data_root.hpp"
 #include "zen1/input/assignment.hpp"
@@ -43,7 +45,7 @@ Backend::Backend(QObject* parent) : QObject(parent) {
     music_.prepare();  // render the menu loop in the background while the intro plays
     connect(&input_, &InputWatcher::assignmentChanged, this, &Backend::changed);
     connect(&input_, &InputWatcher::control, this, [this](int player, const QString& name) {
-        if (!engine_ && captureMode_ == CaptureMode::None) emit control(player, name);
+        deliverControl(player, name);
     });
     connect(&input_, &InputWatcher::captured, this, &Backend::onCaptured);
     connect(&input_, &InputWatcher::liveChanged, this, [this](int) { emit liveChanged(); });
@@ -603,16 +605,36 @@ void Backend::playIntroSound(double seconds) {
 }
 void Backend::stopIntroSound() { introAudio_.fadeOut(); }
 
+// Menu events from the panels and the Deck, after the duplicate filter.
+void Backend::deliverControl(int player, const QString& name) {
+    if (engine_ || captureMode_ != CaptureMode::None) return;
+    const double now = static_cast<double>(gestureClock_.nsecsElapsed()) / 1e9;
+    if (!debounce_.accept(player, name.toStdString(), now)) return;  // Steam Input mirror of the same press
+    emit control(player, name);
+}
+
+void Backend::pickerReset(int choice) { picker_.reset(choice); }
+
+QVariantMap Backend::pickerEvent(int fromPlayer, const QString& name) {
+    using K = zen1::input::PickerResult::Kind;
+    const double now = static_cast<double>(gestureClock_.nsecsElapsed()) / 1e9;
+    const auto r = picker_.handle(fromPlayer, name.toStdString(), now);
+    QString kind = QStringLiteral("none");
+    if (r.kind == K::Move) kind = QStringLiteral("move");
+    else if (r.kind == K::Confirm) kind = QStringLiteral("confirm");
+    else if (r.kind == K::Cancel) kind = QStringLiteral("cancel");
+    return {{QStringLiteral("kind"), kind}, {QStringLiteral("choice"), r.choice}};
+}
+
 void Backend::sfx(const QString& name) {
     const auto st = settings();
-    const bool always = name == QStringLiteral("coin");
-    if (!always && !st.value(QStringLiteral("menuSounds")).toBool()) return;
-    if (name == QStringLiteral("ambience") && !st.value(QStringLiteral("insertCoinSound")).toBool()) return;
-    if (always && !st.value(QStringLiteral("insertCoinSound")).toBool() && !st.value(QStringLiteral("menuSounds")).toBool())
-        return;
-    const float gain = static_cast<float>(st.value(QStringLiteral("menuVolume")).toInt()) / 100.0f * masterGain();
-    if (gain <= 0.0f) return;  // 0 %: Zen1 is silent
-    sfx_.play(name.toStdString(), gain);
+    zen1::input::SfxSettings cfg;
+    cfg.menuSounds = st.value(QStringLiteral("menuSounds")).toBool();
+    cfg.insertCoinSound = st.value(QStringLiteral("insertCoinSound")).toBool();
+    cfg.menuVolume = st.value(QStringLiteral("menuVolume")).toInt();
+    const float gain = zen1::input::sfxGain(name.toStdString(), cfg, masterGain());
+    if (gain <= 0.0f) return;  // muted, or 0 %: Zen1 is silent
+    sfx_.play(name.toStdString(), gain);  // queued: returns at once, never waits for the audio device
 }
 
 // ---------------------------------------------------------------- engine
@@ -1138,7 +1160,7 @@ void Backend::gestureTick() {
         const auto r = input_.resolved(p);
         const auto g = gesture_[static_cast<size_t>(p)].update(r.player, now);
         using GE = zen1::input::ButtonGesture::Event;
-        if (g.event == GE::Single) emit control(p, QStringLiteral("player"));
+        if (g.event == GE::Single) deliverControl(p, QStringLiteral("player"));
         if (g.event == GE::Double) volumeStep(p == 0 ? -1 : 1);
         if (r.volumeDown && !prevVolumeDown_[static_cast<size_t>(p)]) volumeStep(-1);
         if (r.volumeUp && !prevVolumeUp_[static_cast<size_t>(p)]) volumeStep(1);
