@@ -280,7 +280,7 @@ int main(int argc, char* argv[]) {
                              backend.property("player1Assigned").toBool() ? 1 : 0, qPrintable(backend.property("player1").toString()),
                              backend.property("player2Assigned").toBool() ? 1 : 0, qPrintable(backend.property("player2").toString()));
             });
-        QTimer::singleShot(16000, &app, [] { QGuiApplication::exit(0); });
+        QTimer::singleShot(26000, &app, [] { QGuiApplication::exit(0); });
     }
 
     if (!recordDir.isEmpty()) {
