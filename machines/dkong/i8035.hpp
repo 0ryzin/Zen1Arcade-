@@ -61,6 +61,7 @@ private:
     void jumpPage(bool cond);
     void tick(int cycles);
     void takeInterrupt(std::uint16_t vector);
+    void overflow() { tf_ = true; if (tcntiEn_) timerIrqPending_ = true; }
     void writeP1(std::uint8_t v) { p1_ = v; if (io.p1Write) io.p1Write(v); }
     void writeP2(std::uint8_t v) { p2_ = v; if (io.p2Write) io.p2Write(v); }
 
@@ -78,6 +79,7 @@ private:
     std::uint8_t timer_ = 0;
     int prescale_ = 0;
     bool timerOn_ = false, counterOn_ = false, tf_ = false;
+    bool timerIrqPending_ = false;   // overflow latched only while TCNTI is enabled (separate from TF)
     bool irqEn_ = false, tcntiEn_ = false, inIrq_ = false, irq_ = false;
     bool t1Prev_ = true;
     std::uint64_t cycles_ = 0;

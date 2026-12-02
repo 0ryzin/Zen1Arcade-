@@ -18,8 +18,10 @@ TESTED = {
               "jumping, a full ladder, barrel death, the stage-clear sequence into the rivets screen (reached by "
               "placing Mario by Pauline) and 100 000 frames of random play without a crash. Driven by a script, "
               "not played by a person; not tried with a real panel, the Steam Deck or the cabinet. Not every screen "
-              "(pie factory, elevators, rivets completion) has been played through. Sound is a behavioural model of "
-              "the analogue circuits, not heard on speakers: see docs/DONKEY_KONG_SOUND.md."),
+              "(pie factory, elevators, rivets completion) has been played through. Sound: the 8035 and a "
+              "behavioural model of the analogue circuits; music and effects matched against an arcade gameplay "
+              "recording (scenes correlate at r = 0.85 to 0.98, same pitch and tempo); tone darker above 1 kHz; "
+              "not heard on speakers: see docs/DONKEY_KONG_SOUND.md."),
 }
 
 KNOWN = {

@@ -11,8 +11,9 @@
 // sound CPU wiring (command latch, port 2 bank select, T0/T1, IRQ, DAC)
 // follow MAME's dkong driver (src/mame/nintendo/dkong*.cpp, BSD-3-Clause,
 // copyright-holders: Couriersud and others). The 8035 core is Zen1's own
-// (i8035.cpp). The three analogue sound circuits (walk, jump, stomp) are not
-// simulated component by component: Zen1 synthesises similar sounds.
+// (i8035.cpp). The analogue circuits (walk, jump, stomp, the DAC filter and
+// decay, the mixer and amplifier) are simulated in dk_analog.cpp from the
+// component values of MAME's discrete netlist; see docs/DONKEY_KONG_SOUND.md.
 #include "dkong.hpp"
 
 extern "C" {
@@ -53,8 +54,10 @@ DkongMachine::DkongMachine(const emu::GameInfo& info, emu::RegionMap regions)
     snd_.io.p1Write = [this](std::uint8_t v) { dac_ = v; analog_.setDac(v); };
     snd_.io.p2Read = [this] { return vp2Read(); };
     snd_.io.p2Write = [this](std::uint8_t v) { p2Out_ = v; analog_.setDischarge((v & 0x80) != 0); };
-    snd_.io.t0 = [this] { return ((latch6h_ >> 5) & 1) != 0; };
-    snd_.io.t1 = [this] { return ((latch6h_ >> 4) & 1) != 0; };
+    // T0 and T1 come from the /Q outputs of latch 6H (MAME: bit5_q_r, bit4_q_r): with the latch
+    // idle both read 1. T1 low means "gorilla falling", T0 selects the barrel-jump/prize sound.
+    snd_.io.t0 = [this] { return ((latch6h_ >> 5) & 1) == 0; };
+    snd_.io.t1 = [this] { return ((latch6h_ >> 4) & 1) == 0; };
 
     cpu_ = std::make_unique<::z80>();
     reset();
@@ -138,7 +141,7 @@ std::uint8_t DkongMachine::read(std::uint16_t a) {
     }
     if (a == 0x7c00) return in0_;
     if (a == 0x7c80) return in1_;
-    if (a == 0x7d00) return static_cast<std::uint8_t>(in2_ | (((p2Out_ >> 4) & 1) << 6));
+    if (a == 0x7d00) return static_cast<std::uint8_t>(in2_ | ((((p2Out_ >> 4) & 1) ^ 1) << 6));  // sound status: P2 bit 4, inverted
     if (a == 0x7d80) return dsw0_;
     return 0xff;
 }

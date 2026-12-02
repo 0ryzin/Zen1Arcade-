@@ -83,21 +83,74 @@ Run by `tests/test_dkong.cpp` (the first group needs no ROM) and by one-off harn
 | DAC step | peak doubles with each doubling of the code from 0x10 to 0x80 (0.074, 0.149, 0.299, 0.586); higher codes compress as the amplifier output approaches its supply (0.623 at 0xC0, 0.632 at 0xFF) |
 | DAC note | a 440 Hz square wave written to the DAC comes out at 445 Hz |
 | DAC decay | after releasing P2 bit 7 the level falls over the R20·C32 time constant |
-| 100 000 frames of random play (real ROM) | no NaN, no clipping, peak below 90 % of full scale |
+| 100 000 frames of random play (real ROM) | no NaN, no clipping, peak below 70 % of full scale |
 
 With the real ROM the sound hardware is driven at the right moments: a start jingle
 after Start (command 01), intro music (0F, 02), stage music (08), walk-bit pulses every
 12 frames while Mario walks, jump-bit pulses at each jump, and stomp-bit pulses during
 the intro and on a death.
 
+## Sound-CPU bugs found by comparing with a recording
+
+A recording of the arcade game (a 5 min 20 s gameplay video supplied by the user, source
+board or emulator unknown) showed that the music was wrong. Three wiring and CPU-core
+bugs caused it. All three are fixed and covered by tests in `tests/test_dkong.cpp`.
+
+1. **T0 and T1 had the wrong polarity.** On the board they come from the inverted (/Q)
+   outputs of latch 6H (MAME: `bit5_q_r`, `bit4_q_r`). Zen1 read the plain outputs, so
+   with the latch idle the 8035 saw T1 low, which means "gorilla falling". It played the
+   falling sweep over and over, on top of everything else, for the whole game. That
+   repeating downward sweep was the main reason the music sounded wrong.
+2. **The sound-status bit IN2 bit 6 had the wrong polarity** (MAME: `virtual_p2 bit4_q_r`).
+3. **MOVX used the wrong address.** `MOVX A,@R0` reads external memory at the address
+   held in R0. The core used the internal-RAM byte that R0 points to instead. Tunes that
+   stream from the tune ROM through MOVX read the wrong bytes: for example, the sound
+   while Kong carries Pauline off after the 25 m stage came out choppy, at the wrong rhythm.
+
+While checking the core against MAME's MCS-48 implementation, two smaller differences
+were also fixed: the timer flag (JTF) and the timer-interrupt request are now separate
+latches, and an overflow while the timer interrupt is disabled is no longer kept; JMP and
+CALL hold A11 low inside an interrupt routine.
+
+## Comparison with the reference recording
+
+Zen1 was driven through the same scenes with the real ROM set. Each scene was compared
+with the recording by correlating log-spectrograms (48 bands, 80 Hz to 6 kHz, 10 ms
+steps), and by direct pitch and timing measurement.
+
+| Scene | Spectrogram match (r) | Notes |
+|---|---|---|
+| Intro: Kong climbs the ladders | 0.98 | same note pitches (within 3 cents); no tempo drift between the intro and the jingle 10 s later (measured to 5 ms) |
+| Intro: stomps up the girders | 0.95 | |
+| "How high can you get?" (one Kong) | 0.94 | |
+| Death jingle | 0.92 to 0.94 | matches three different deaths in the recording |
+| 25 m stage-clear jingle | 0.95 | |
+| Kong carries Pauline off | 0.95 | was 0.56 before the MOVX fix |
+| "How high can you get?" (two Kongs) | 0.94 | |
+| Rivets stage music | 0.85 | different gameplay on top |
+| 25 m stage, walking with the music | 0.85 | different gameplay on top |
+| Jump | warble period 112 ms; the recording's jumps measure about 110 ms | same 210 to 470 Hz range |
+
+Differences that remain:
+
+* **Tone.** Zen1 is darker than the recording above about 600 Hz: about 3 dB at 1 kHz
+  and 5 dB at 2.5 to 4 kHz, on both the music and the stomps. The music then falls
+  further above 5 kHz, to 10 dB at 8 kHz and 14 dB at 10 kHz. Zen1's filters match
+  MAME's netlist exactly (same Sallen-Key coefficients, same mixer and amplifier
+  time constants). The recording's source and signal chain are unknown, so the model has
+  not been tuned to it.
+* **Balance.** In the intro, stomps sit about 4 dB lower against the music than in the
+  recording. VR2 (the DAC volume trimmer) is at MAME's default of 90 %; on real boards it
+  is set by hand, so the balance varies between cabinets.
+* **Level.** Zen1's absolute level is 5 to 9 dB lower than the recording's. That is a
+  calibration choice (headroom), not a circuit difference.
+
 ## What has not been verified
 
-* **No comparison with a real Donkey Kong board or a recording of one.** The waveforms
-  follow the reference netlist; whether they sound like a cabinet is untested here.
+* **No comparison with a real board.** Zen1 was compared with one recording whose
+  source is unknown (real board or emulator). The structure, pitch and timing match it
+  closely; the tone differs as described above.
 * **Nothing was listened to** on a speaker or headphones. Checks used numeric analysis
   (levels, pitch, decay) and a dummy audio device only.
 * The reference netlist is itself a model. Where it differs from the board, Zen1 does too.
-* The exact death sound and the silence during the "How high can you get?" screen (about
-  four seconds after the start jingle) follow what the game ROM asks the hardware to do;
-  that they match a real cabinet is not independently confirmed.
 * Real audio output on the Steam Deck and on the cabinet's amplifier is untested.

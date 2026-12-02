@@ -11,7 +11,7 @@ void I8035::reset() {
     bus_ = 0xff;
     for (auto& e : exp_) e = 0xf;
     timer_ = 0; prescale_ = 0;
-    timerOn_ = counterOn_ = tf_ = false;
+    timerOn_ = counterOn_ = tf_ = timerIrqPending_ = false;
     irqEn_ = tcntiEn_ = inIrq_ = false;
     t1Prev_ = io.t1 ? io.t1() : true;
     cycles_ = 0;
@@ -66,7 +66,7 @@ void I8035::tick(int cycles) {
         prescale_ += cycles;
         while (prescale_ >= 32) {
             prescale_ -= 32;
-            if (++timer_ == 0) tf_ = true;
+            if (++timer_ == 0) overflow();
         }
     }
 }
@@ -83,14 +83,14 @@ int I8035::step() {
     // Counter mode: T1 falling edge.
     if (counterOn_ && io.t1) {
         const bool t1 = io.t1();
-        if (t1Prev_ && !t1 && ++timer_ == 0) tf_ = true;
+        if (t1Prev_ && !t1 && ++timer_ == 0) overflow();
         t1Prev_ = t1;
     } else if (io.t1) {
         t1Prev_ = io.t1();
     }
     if (!inIrq_) {
         if (irqEn_ && irq_) { takeInterrupt(3); return used_; }
-        if (tcntiEn_ && tf_) { tf_ = false; takeInterrupt(7); return used_; }
+        if (tcntiEn_ && timerIrqPending_) { timerIrqPending_ = false; takeInterrupt(7); return used_; }
     }
 
     const std::uint8_t op = fetch();
@@ -102,7 +102,7 @@ int I8035::step() {
     case 0x03: add(fetch(), false); tick(1); break;             // ADD A,#
     case 0x04: case 0x24: case 0x44: case 0x64: case 0x84: case 0xa4: case 0xc4: case 0xe4: {  // JMP
         const std::uint8_t lo = fetch();
-        pc_ = static_cast<std::uint16_t>(((op & 0xe0) << 3) | lo | (mb_ << 11));
+        pc_ = static_cast<std::uint16_t>(((op & 0xe0) << 3) | lo | ((inIrq_ ? 0 : mb_) << 11));  // A11 is held low in an interrupt routine
         tick(1);
         break;
     }
@@ -119,7 +119,7 @@ int I8035::step() {
     case 0x14: case 0x34: case 0x54: case 0x74: case 0x94: case 0xb4: case 0xd4: case 0xf4: {  // CALL
         const std::uint8_t lo = fetch();
         push();
-        pc_ = static_cast<std::uint16_t>(((op & 0xe0) << 3) | lo | (mb_ << 11));
+        pc_ = static_cast<std::uint16_t>(((op & 0xe0) << 3) | lo | ((inIrq_ ? 0 : mb_) << 11));  // A11 is held low in an interrupt routine
         tick(1);
         break;
     }
@@ -141,7 +141,7 @@ int I8035::step() {
         m = static_cast<std::uint8_t>((m & 0xf0) | (t & 0x0f));
         break;
     }
-    case 0x35: tcntiEn_ = false; tf_ = false; break;            // DIS TCNTI
+    case 0x35: tcntiEn_ = false; timerIrqPending_ = false; break;  // DIS TCNTI
     case 0x36: jumpPage(io.t0 ? io.t0() : false); tick(1); break;  // JT0
     case 0x37: a_ = static_cast<std::uint8_t>(~a_); break;      // CPL A
     case 0x39: writeP1(a_); tick(1); break;                     // OUTL P1,A
@@ -178,7 +178,7 @@ int I8035::step() {
     case 0x76: jumpPage(f1_); tick(1); break;                   // JF1
     case 0x77: a_ = static_cast<std::uint8_t>((a_ >> 1) | (a_ << 7)); break;  // RR A
     case 0x78: case 0x79: case 0x7a: case 0x7b: case 0x7c: case 0x7d: case 0x7e: case 0x7f: add(r(rr), true); break;  // ADDC A,Rr
-    case 0x80: case 0x81: a_ = io.movxRead ? io.movxRead(ind(op & 1)) : 0xff; tick(1); break;  // MOVX A,@Rr
+    case 0x80: case 0x81: a_ = io.movxRead ? io.movxRead(r(op & 1)) : 0xff; tick(1); break;  // MOVX A,@Rr: address is the value in Rr
     case 0x83: pop(false); tick(1); break;                      // RET
     case 0x85: f0_ = false; break;                              // CLR F0
     case 0x86: jumpPage(irq_); tick(1); break;                  // JNI
@@ -186,7 +186,7 @@ int I8035::step() {
     case 0x89: writeP1(static_cast<std::uint8_t>(p1_ | fetch())); tick(1); break;     // ORL P1,#
     case 0x8a: writeP2(static_cast<std::uint8_t>(p2_ | fetch())); tick(1); break;     // ORL P2,#
     case 0x8c: case 0x8d: case 0x8e: case 0x8f: exp_[rr - 4] |= a_ & 0x0f; tick(1); break;  // ORLD Pn,A
-    case 0x90: case 0x91: if (io.movxWrite) io.movxWrite(ind(op & 1), a_); tick(1); break;  // MOVX @Rr,A
+    case 0x90: case 0x91: if (io.movxWrite) io.movxWrite(r(op & 1), a_); tick(1); break;  // MOVX @Rr,A: address is the value in Rr
     case 0x93: pop(true); inIrq_ = false; tick(1); break;       // RETR
     case 0x95: f0_ = !f0_; break;                               // CPL F0
     case 0x96: jumpPage(a_ != 0); tick(1); break;               // JNZ

@@ -69,6 +69,51 @@ TEST("MCS-48: timer interrupt and port writes reach the callbacks") {
     CHECK_EQ(p1, 0x42);
 }
 
+TEST("MCS-48: MOVX uses the value in R0/R1 as the external address, not internal RAM it points to") {
+    // MOV R0,#0x20 ; MOV @R0,#0x99 (internal RAM 0x20 = 0x99, a decoy) ; MOVX A,@R0 ; OUTL P1,A ;
+    // MOV R1,#0x05 ; MOV A,#0x77 ; MOVX @R1,A ; JMP $
+    std::vector<std::uint8_t> rom = {0xB8, 0x20, 0xB0, 0x99, 0x80, 0x39, 0xB9, 0x05, 0x23, 0x77, 0x91, 0x04, 0x0B};
+    mcs48::I8035 c;
+    std::uint8_t readAt = 0xff, p1 = 0, writeAt = 0, written = 0;
+    c.io.movxRead = [&](std::uint8_t off) { readAt = off; return static_cast<std::uint8_t>(0x40 + off); };
+    c.io.movxWrite = [&](std::uint8_t off, std::uint8_t v) { writeAt = off; written = v; };
+    c.io.p1Write = [&](std::uint8_t v) { p1 = v; };
+    c.setRom(rom.data(), rom.size());
+    c.reset();
+    for (int i = 0; i < 20; ++i) c.step();
+    CHECK_EQ(readAt, 0x20);
+    CHECK_EQ(p1, 0x60);
+    CHECK_EQ(writeAt, 0x05);
+    CHECK_EQ(written, 0x77);
+}
+
+TEST("MCS-48: the timer flag and the timer interrupt are separate (an overflow while TCNTI is off is not kept)") {
+    // Intel MCS-48 manual / MAME mcs48: overflow always sets TF (tested and cleared by JTF), but the
+    // timer interrupt request is only latched while EN TCNTI is in force, and taking the interrupt
+    // does not clear TF.
+    std::vector<std::uint8_t> rom(0x100, 0);
+    // Overflow with TCNTI disabled, then EN TCNTI: no interrupt may follow, but JTF must still see TF.
+    const std::uint8_t p[] = {0x23, 0xFF, 0x62, 0x55,          // 0: timer = 0xFF, start
+                              0xBA, 0x30, 0xEA, 0x06,          // 4: MOV R2,#0x30 ; 6: DJNZ R2,6  (> 32 cycles: overflow)
+                              0x65,                            // 8: STOP TCNT
+                              0x25,                            // 9: EN TCNTI (no interrupt must follow)
+                              0xBA, 0x30, 0xEA, 0x0C,          // a: MOV R2,#0x30 ; c: DJNZ R2,c
+                              0x16, 0x13,                      // e: JTF 0x13
+                              0x04, 0x10,                      // 10: JMP 0x10 (TF lost: stay here)
+                              0x00,
+                              0x23, 0x55, 0x39,                // 13: MOV A,#0x55; OUTL P1,A
+                              0x04, 0x16};                     // 16: JMP 0x16
+    std::copy(std::begin(p), std::end(p), rom.begin());
+    mcs48::I8035 c;
+    std::vector<std::uint8_t> writes;
+    c.io.p1Write = [&](std::uint8_t v) { writes.push_back(v); };
+    c.setRom(rom.data(), rom.size());
+    c.reset();
+    for (int i = 0; i < 600; ++i) c.step();
+    CHECK(!c.inInterrupt());                        // no interrupt was taken for the old overflow
+    CHECK_EQ(writes.back(), 0x55);                  // but TF was still set for JTF
+}
+
 TEST("Donkey Kong: ROM set is registered with the real CRCs and the 8035 CRC reload") {
     auto roms = dkong::moduleRomFiles("dkong");
     CHECK_EQ(roms.size(), 16u);
@@ -103,6 +148,32 @@ TEST("Donkey Kong: board runs a Z80 program, DMA copies sprite RAM, 8035 drives 
     std::vector<std::int16_t> a;
     m.takeAudio(a);
     CHECK(a.size() > 2 * 48000 * 3 / 61 - 200);
+}
+
+TEST("Donkey Kong: T0/T1 read latch 6H bits 5/4 inverted, IN2 bit 6 is P2 bit 4 inverted") {
+    // MAME's dkong2b_audio wires T0/T1 to latch8 bit5_q_r/bit4_q_r (the /Q outputs) and IN2 bit 6
+    // to virtual_p2 bit4_q_r. The 8035 program only sees these through the inversion: with the
+    // latch idle (0) both test pins read 1, which is "no gorilla fall / no barrel-jump sound".
+    emu::RegionMap r;
+    r["maincpu"].assign(0x5000, 0);
+    r["soundcpu"].assign(0x1800, 0);
+    r["gfx1"].assign(0x1000, 0);
+    r["gfx2"].assign(0x2000, 0);
+    r["proms"].assign(0x300, 0);
+    const std::uint8_t z[] = {0x18, 0xFE};   // JR $
+    std::copy(std::begin(z), std::end(z), r["maincpu"].begin());
+    // CLR A; JNT0 +; ORL A,#1; +: JNT1 +; ORL A,#2; +: OUTL P1,A; MOV A,#0xEF; OUTL P2,A; JMP 0
+    const std::uint8_t s[] = {0x27, 0x26, 0x05, 0x43, 0x01, 0x46, 0x09, 0x43, 0x02, 0x39, 0x23, 0xEF, 0x3A, 0x04, 0x00};
+    std::copy(std::begin(s), std::end(s), r["soundcpu"].begin());
+    emu::GameInfo gi = dkong::moduleGames()[0];
+    dkong::DkongMachine m(gi, std::move(r));
+    m.runFrame();
+    CHECK_EQ(m.dacValue(), 3);                       // latch idle: T0 = T1 = 1
+    CHECK_EQ(m.read(0x7d00) & 0x40, 0x40);           // P2 bit 4 written 0: IN2 bit 6 reads 1
+    m.write(0x7d05, 1);                              // barrel jump / prize sound select
+    m.write(0x7d04, 1);                              // gorilla falling
+    m.runFrame();
+    CHECK_EQ(m.dacValue(), 0);
 }
 
 // ---- the analogue sound circuits (no ROMs involved) ----
