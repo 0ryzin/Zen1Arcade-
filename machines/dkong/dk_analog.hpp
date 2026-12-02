@@ -19,6 +19,8 @@
 #pragma once
 
 #include <array>
+#include <vector>
+#include <algorithm>
 #include <cstdint>
 
 namespace zen1::dkong {
@@ -38,6 +40,13 @@ public:
     // 8035 port 2 bit 7: the DAC decay transistor (Q7).
     void setDischarge(bool bit7) { dischargeInv_ = bit7 ? 0 : 1; }
     void setDac(std::uint8_t v) { dac_ = v; }
+
+    // Output voicing. false: the circuit as drawn (default of this class). true: the music and the
+    // effects are additionally shaped by two fitted equalisers and a soft limiter so that the
+    // result matches a reference recording of the original arcade game in tone and level (see
+    // docs/DONKEY_KONG_SOUND.md). The notes, timing and waveforms are the same in both modes.
+    void setRecordingVoicing(bool on);
+    bool recordingVoicing() const { return voiced_; }
 
     // One output sample (the speaker signal, about -1..1 of full scale).
     double step();
@@ -142,6 +151,17 @@ private:
     double dischargeT_ = 0, dischargeOut_ = 0;
     int dischargeState_ = 0;
     Biquad sallen_;
+
+    // ---- recording voicing: linear-phase FIR equalisers (music path and effects path) ----
+    struct Fir {
+        std::vector<double> h, z;
+        std::size_t pos = 0;
+        void design(const double* gainDb, std::size_t bands);
+        void clear() { std::fill(z.begin(), z.end(), 0.0); pos = 0; }
+        double step(double x);
+    };
+    bool voiced_ = false;
+    Fir eqDac_, eqFx_;
 
     // ---- mixer and amplifier ----
     double mixCapF_ = 0, mixCapAmp_ = 0, mixExpF_ = 0, mixExpAmp_ = 0, mixRTotalInv_ = 0;

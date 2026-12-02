@@ -208,6 +208,49 @@ TEST("Donkey Kong analogue: idle board is silent and the power-on thump is alrea
     CHECK(rmsOf(o, 0, 48000) < 0.002);
 }
 
+TEST("Donkey Kong analogue: the circuit voicing is the class default, the recording voicing is opt-in") {
+    DkAnalog a;
+    CHECK(!a.recordingVoicing());
+    a.setRecordingVoicing(true);
+    CHECK(a.recordingVoicing());
+}
+
+TEST("Donkey Kong analogue: recording voicing keeps pitch, is brighter and louder, and stays inside full scale") {
+    // Same notes, same timing: only tone and level change.
+    auto note = [](bool voiced) {
+        DkAnalog a;
+        a.setRecordingVoicing(voiced);
+        a.setDischarge(true);
+        std::vector<double> o;
+        for (int i = 0; i < 48000; ++i) {
+            a.setDac(static_cast<std::uint8_t>(((i / (48000 / 440 / 2)) % 2) ? 0x80 : 0x00));
+            o.push_back(a.step());
+        }
+        return o;
+    };
+    const auto plain = note(false), voiced = note(true);
+    const double hz = pitchOf(voiced, 24000, 48000);
+    CHECK(hz > 430 && hz < 460);
+    CHECK(rmsOf(voiced, 24000, 48000) > rmsOf(plain, 24000, 48000) * 1.5);   // the recording is louder
+    CHECK(peakOf(voiced) < 1.0);
+
+    // A stomp through the voiced path is still a decaying low burst and never clips.
+    DkAnalog s;
+    s.setRecordingVoicing(true);
+    s.setStomp(true);
+    auto o = render(s, 48000);
+    CHECK(rmsOf(o, 0, 4800) > 0.1);
+    CHECK(rmsOf(o, 43200, 48000) < rmsOf(o, 0, 4800) * 0.1);
+    CHECK(peakOf(o) < 1.0);
+}
+
+TEST("Donkey Kong analogue: idle board is also silent in recording voicing (no thump when switched on)") {
+    DkAnalog a;
+    a.setRecordingVoicing(true);
+    auto o = render(a, 48000);
+    CHECK(rmsOf(o, 0, 48000) < 0.002);
+}
+
 TEST("Donkey Kong analogue: stomp is a decaying low burst") {
     DkAnalog a;
     a.setStomp(true);

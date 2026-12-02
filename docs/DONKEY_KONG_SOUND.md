@@ -131,25 +131,46 @@ steps), and by direct pitch and timing measurement.
 | 25 m stage, walking with the music | 0.85 | different gameplay on top |
 | Jump | warble period 112 ms; the recording's jumps measure about 110 ms | same 210 to 470 Hz range |
 
+## Recording voicing (the default)
+
+The recording is the owner's reference for how the game should sound, and the owner
+states it is original 1981 arcade gameplay (the first 6 seconds are the uploader's intro
+and were excluded from every measurement). Zen1 therefore applies a **voicing** to its
+output by default: two fitted equalisers (one on the music/DAC path, one on the walk, jump
+and stomp path) and a soft limiter. Nothing from the recording is played back or sampled:
+the notes, timing and waveforms still come from the 8035, the sound ROM and the circuit
+models, and the voicing only changes tone and level.
+
+* Fitted on the intro (music: Kong climbing; effects: the stomps up the girders), in 24
+  third-octave bands, then checked on later scenes. The fitted gains are the tables in
+  `dk_analog.cpp`.
+* In the intro after fitting: music and stomps are within about 1 dB of the recording in
+  every band from 60 Hz to 4.8 kHz, music within 4 dB at 4.8 to 9.6 kHz and within 1 dB at
+  9.6 to 16 kHz, stomps within 1 dB above 4.8 kHz. Level: music -8.0 dBFS (recording -8.0),
+  stomps -10.1 (-10.2), stomp-to-music balance -2.1 dB (-2.2).
+* The circuit as drawn (MAME's netlist values) remains available: set the environment
+  variable `ZEN1_DKONG_CIRCUIT_SOUND=1`. `DkAnalog` itself defaults to the plain circuit.
+* To keep the amplifier stage linear the mixer input is padded down and the output restored
+  afterwards. Output stays below full scale (soft knee from 0.8).
+
 Differences that remain:
 
-* **Tone.** Zen1 is darker than the recording above about 600 Hz: about 3 dB at 1 kHz
-  and 5 dB at 2.5 to 4 kHz, on both the music and the stomps. The music then falls
-  further above 5 kHz, to 10 dB at 8 kHz and 14 dB at 10 kHz. Zen1's filters match
-  MAME's netlist exactly (same Sallen-Key coefficients, same mixer and amplifier
-  time constants). The recording's source and signal chain are unknown, so the model has
-  not been tuned to it.
-* **Balance.** In the intro, stomps sit about 4 dB lower against the music than in the
-  recording. VR2 (the DAC volume trimmer) is at MAME's default of 90 %; on real boards it
-  is set by hand, so the balance varies between cabinets.
-* **Level.** Zen1's absolute level is 5 to 9 dB lower than the recording's. That is a
-  calibration choice (headroom), not a circuit difference.
+* **Held-out scenes.** "How high can you get?" is about 2 dB quieter than the recording
+  after fitting on the intro; other scenes (death jingle, stage clear, rivets) were not
+  re-measured band by band after the voicing was added.
+* **The recording itself.** It is a compressed capture whose recording chain is unknown, so
+  matching it also matches whatever that chain did to the sound. Real boards differ from one
+  another (VR2 is a hand-set trimmer).
+* **Walk and jump** are shaped by the effects equaliser fitted on the stomps; they were not
+  fitted separately because they never play alone in the recording.
+* **Power-on.** There is a short click (about 10 ms) when the machine starts, from the 8035's
+  first port writes. It is also present with the circuit voicing.
 
 ## What has not been verified
 
 * **No comparison with a real board.** Zen1 was compared with one recording whose
   source is unknown (real board or emulator). The structure, pitch and timing match it
-  closely; the tone differs as described above.
+  closely; the tone and level are fitted to it by the voicing described above.
 * **Nothing was listened to** on a speaker or headphones. Checks used numeric analysis
   (levels, pitch, decay) and a dummy audio device only.
 * The reference netlist is itself a model. Where it differs from the board, Zen1 does too.

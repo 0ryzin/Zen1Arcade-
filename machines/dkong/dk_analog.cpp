@@ -12,6 +12,21 @@ constexpr double kDt = 1.0 / DkAnalog::kRate;
 constexpr double kPi = 3.14159265358979323846;
 constexpr double kVSup = 5.0;
 
+
+// Gain (dB) to apply at the band centres below so that the output matches the reference recording.
+// Fitted on the intro of the recording (music: Kong climbing, effects: the stomps up the girders)
+// and checked on later scenes. The centres are the geometric means of the third-octave edges.
+constexpr double kEqCentres[] = {57, 98, 139, 179, 224, 281, 355, 447, 561, 710, 894, 1118, 1414, 1789,
+                                 2236, 2806, 3550, 4472, 5612, 7099, 8944, 11180, 14142, 17889};
+constexpr double kEqMusicDb[] = {7.4, 4.4, 3.7, 4.1, 4.5, 5.3, 5.7, 6.0, 6.5, 7.0, 7.5, 7.0, 7.0, 8.3, 9.4, 9.6, 9.7, 11.0, 17.2, 26.8, 30.8, 48.7, 41.1, 22.9};
+constexpr double kEqFxDb[] = {10.3, 9.5, 8.8, 8.8, 9.5, 9.6, 9.1, 9.4, 9.8, 10.4, 10.8, 10.4, 10.7, 11.9, 12.7, 12.7, 13.0, 13.7, 17.2, 21.7, 21.5, 26.6, 20.6, 8.7};
+constexpr std::size_t kEqBands = sizeof(kEqCentres) / sizeof(kEqCentres[0]);
+constexpr std::size_t kEqTaps = 255;
+// The equalisers raise the level by up to 20 dB, which would drive the amplifier stage into its supply
+// limits (that is not part of the intended voicing). The mixer input is padded down by this factor
+// and the output restored afterwards, so the amplifier stays in its linear range.
+constexpr double kVoicePad = 0.25;
+
 double par(double a, double b) { return a * b / (a + b); }
 double divider(double r1, double r2) { return r2 / (r1 + r2); }   // fraction across r2
 double chargeExp(double rc) { return 1.0 - std::exp(-kDt / rc); }
@@ -339,7 +354,58 @@ double DkAnalog::Biquad::step(double in) {
 
 // ----------------------------------------------------------------- the board
 
+
+void DkAnalog::Fir::design(const double* gainDb, std::size_t bands) {
+    // Frequency sampling: interpolate the gain over log frequency, inverse DFT, Hann window.
+    const std::size_t n = kEqTaps, mid = n / 2;
+    auto gainAt = [&](double f) {
+        if (f <= kEqCentres[0]) return std::pow(10.0, gainDb[0] / 20.0);
+        if (f >= kEqCentres[bands - 1]) return std::pow(10.0, gainDb[bands - 1] / 20.0);
+        std::size_t i = 1;
+        while (kEqCentres[i] < f) ++i;
+        const double t = std::log(f / kEqCentres[i - 1]) / std::log(kEqCentres[i] / kEqCentres[i - 1]);
+        return std::pow(10.0, (gainDb[i - 1] + t * (gainDb[i] - gainDb[i - 1])) / 20.0);
+    };
+    const std::size_t grid = 1024;   // frequency samples between 0 and Nyquist
+    h.assign(n, 0.0);
+    for (std::size_t k = 0; k < n; ++k) {
+        const double m = static_cast<double>(k) - static_cast<double>(mid);
+        double s = 0;
+        for (std::size_t g = 0; g < grid; ++g) {
+            const double f = (static_cast<double>(g) + 0.5) * (kRate / 2) / static_cast<double>(grid);
+            s += gainAt(f) * std::cos(2 * kPi * f * m / kRate);
+        }
+        const double w = 0.5 + 0.5 * std::cos(kPi * m / static_cast<double>(mid));
+        h[k] = s / static_cast<double>(grid) * w;
+    }
+    z.assign(n, 0.0);
+    pos = 0;
+}
+
+double DkAnalog::Fir::step(double x) {
+    const std::size_t n = h.size();
+    z[pos] = x;
+    double acc = 0;
+    std::size_t j = pos;
+    for (std::size_t k = 0; k < n; ++k) {
+        acc += h[k] * z[j];
+        j = j == 0 ? n - 1 : j - 1;
+    }
+    pos = pos + 1 == n ? 0 : pos + 1;
+    return acc;
+}
+
 DkAnalog::DkAnalog() { reset(); }
+
+void DkAnalog::setRecordingVoicing(bool on) {
+    if (voiced_ == on) return;
+    voiced_ = on;
+    // The equalisers start empty, which moves the idle level of the coupling capacitors: let the
+    // circuit settle again (silently) so switching modes does not produce a thump.
+    eqDac_.clear();
+    eqFx_.clear();
+    for (int i = 0; i < static_cast<int>(2.0 * kRate); ++i) step();
+}
 
 void DkAnalog::reset() {
     stompInv_ = jumpInv_ = walkInv_ = dischargeInv_ = 1;
@@ -388,6 +454,8 @@ void DkAnalog::reset() {
     ampHp1_.init(50e3, C13);
     ampHp2_.init(1e3, 4.7e-6);
     outStomp_ = outJump_ = outWalk_ = outDac_ = 0;
+    eqDac_.design(kEqMusicDb, kEqBands);
+    eqFx_.design(kEqFxDb, kEqBands);
 
     // The stage outputs idle at a DC level and the coupling capacitors need about a second to
     // charge, which is the board's power-on thump. Run three seconds of silence so a freshly
@@ -442,7 +510,13 @@ double DkAnalog::step() {
     outDac_ = sallen_.step(n71) * 0.90;   // VR2 (DAC volume) at its factory setting of 90 %
 
     // -- mixer and amplifier --
-    const double vIn = outStomp_ / R2m + outJump_ / R24m + outDac_ / R1m + outWalk_ / R14m;
+    double iFx = outStomp_ / R2m + outJump_ / R24m + outWalk_ / R14m;
+    double iDac = outDac_ / R1m;
+    if (voiced_) {
+        iFx = eqFx_.step(iFx);
+        iDac = eqDac_.step(iDac);
+    }
+    const double vIn = voiced_ ? (iFx + iDac) * kVoicePad : iFx + iDac;
     const double v = vIn * mixRTotalInv_;
     mixCapF_ += (v - mixCapF_) * mixExpF_;
     double vm = mixCapF_;
@@ -456,7 +530,14 @@ double DkAnalog::step() {
     // The circuit's 3.41 V swing is mapped to the output range as MAME does and routed at 0.9. The
     // absolute level of a real cabinet depends on its monitor/speaker amp, so a fixed 0.7 headroom
     // factor keeps the loudest effects (the death jingle) from hitting digital full scale.
-    return n296 * (3.41 / kVSup) * 0.90 * 0.70;
+    const double out = n296 * (3.41 / kVSup) * 0.90 * 0.70 * (voiced_ ? 1.0 / kVoicePad : 1.0);
+    if (!voiced_) return out;
+    // Soft limiter: the recording is about 8 dB louder than the plain circuit, so the loudest
+    // effects would clip. Linear up to 0.8 of full scale, then a smooth knee.
+    const double a = std::fabs(out);
+    if (a <= 0.8) return out;
+    const double lim = 0.8 + 0.2 * std::tanh((a - 0.8) / 0.2);
+    return out < 0 ? -lim : lim;
 }
 
 }  // namespace zen1::dkong

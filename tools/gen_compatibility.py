@@ -20,7 +20,7 @@ TESTED = {
               "not played by a person; not tried with a real panel, the Steam Deck or the cabinet. Not every screen "
               "(pie factory, elevators, rivets completion) has been played through. Sound: the 8035 and a "
               "behavioural model of the analogue circuits; music and effects matched against an arcade gameplay "
-              "recording (scenes correlate at r = 0.85 to 0.98, same pitch and tempo); tone darker above 1 kHz; "
+              "recording (scenes correlate at r = 0.85 to 0.98, same pitch and tempo); tone and level fitted to that recording by default (circuit-only voicing via ZEN1_DKONG_CIRCUIT_SOUND=1); "
               "not heard on speakers: see docs/DONKEY_KONG_SOUND.md."),
 }
 

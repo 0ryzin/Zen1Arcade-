@@ -16,6 +16,8 @@
 // component values of MAME's discrete netlist; see docs/DONKEY_KONG_SOUND.md.
 #include "dkong.hpp"
 
+#include <cstdlib>
+
 extern "C" {
 #include "z80.h"
 }
@@ -86,6 +88,7 @@ void DkongMachine::reset() {
     dac_ = 0; p2Out_ = 0xff;
     sndCycleAcc_ = sampleAcc_ = 0;
     analog_.reset();
+    analog_.setRecordingVoicing(!std::getenv("ZEN1_DKONG_CIRCUIT_SOUND"));   // default: matched to the reference recording
     snd_.reset();
     audio_.clear();
 }
