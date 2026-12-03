@@ -97,24 +97,6 @@ void stickDirection(const StickCalibration& c, double nx, double ny, int& dx, in
     dy = y > dz ? 1 : y < -dz ? -1 : 0;
 }
 
-void restrictWays(int ways, int& dx, int& dy, int prevDx, int prevDy) {
-    if (ways == 2) {
-        dy = 0;
-        return;
-    }
-    if (ways != 4 || dx == 0 || dy == 0) return;
-    // Diagonal on a 4-way game: keep the axis that was just added.
-    if (prevDx != 0 && prevDy == 0) dx = 0;       // was horizontal, vertical is new
-    else if (prevDy != 0 && prevDx == 0) dy = 0;  // was vertical, horizontal is new
-    else dy = 0;                                   // from centre: prefer horizontal
-}
-
-int waysFromString(const std::string& j) {
-    if (j.rfind("4", 0) == 0) return 4;
-    if (j.rfind("2", 0) == 0) return 2;
-    return 8;
-}
-
 void CalibrationRecorder::beginCentre() {
     phase_ = Phase::Centre;
     centreX_.clear();

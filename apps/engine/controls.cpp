@@ -222,14 +222,12 @@ void CoinStart::step(bool& coin, bool& start) {
     if (timer_ >= 0 && ++timer_ >= 20) timer_ = -1;
 }
 
-emu::CabinetInput toCabinetInput(const std::array<LogicalPanel, 2>& p, int ways, std::array<int, 4>& prev) {
+emu::CabinetInput toCabinetInput(const std::array<LogicalPanel, 2>& p, std::array<input::DirectionFilter, 2>& filters) {
     emu::CabinetInput in;
     for (size_t i = 0; i < 2; ++i) {
         auto& o = in.player[i];
         int dx = p[i].dirX, dy = p[i].dirY;
-        input::restrictWays(ways, dx, dy, prev[i * 2], prev[i * 2 + 1]);
-        prev[i * 2] = dx;
-        prev[i * 2 + 1] = dy;
+        filters[i].step(dx, dy);
         o.left = dx < 0;
         o.right = dx > 0;
         o.up = dy < 0;

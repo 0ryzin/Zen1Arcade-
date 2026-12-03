@@ -13,6 +13,7 @@
 #include "zen1/emu/machine.hpp"
 #include "zen1/input/bindings.hpp"
 #include "zen1/input/calibration.hpp"
+#include "zen1/input/fourway.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -96,7 +97,8 @@ private:
     bool fired_ = false;
 };
 
-// ways: 8, 4 or 2 (game's joystick); prev holds the last restricted directions.
-emu::CabinetInput toCabinetInput(const std::array<LogicalPanel, 2>& p, int ways, std::array<int, 4>& prev);
+// One filter per player (see zen1/input/fourway.hpp): the only place where
+// directions are turned into what the game's own stick would send.
+emu::CabinetInput toCabinetInput(const std::array<LogicalPanel, 2>& p, std::array<input::DirectionFilter, 2>& filters);
 
 }  // namespace zen1::engine

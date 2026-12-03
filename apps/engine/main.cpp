@@ -152,16 +152,24 @@ std::vector<ScriptedPress> parseInputScript(const std::string& spec) {
     }
     return out;
 }
+// Scripted directions are fed in as the player's raw stick, so they go through the same
+// joystick filter as a real panel, Steam Deck or keyboard.
+void applyScriptDirections(const std::vector<ScriptedPress>& script, long long frame, std::array<LogicalPanel, 2>& lp) {
+    for (const auto& p : script) {
+        if (frame < p.frame || frame >= p.until) continue;
+        auto& l = lp[static_cast<size_t>(p.player)];
+        if (p.control == "up") l.dirY = -1;
+        else if (p.control == "down") l.dirY = 1;
+        else if (p.control == "left") l.dirX = -1;
+        else if (p.control == "right") l.dirX = 1;
+    }
+}
 void applyInputScript(const std::vector<ScriptedPress>& script, long long frame, emu::CabinetInput& in) {
     static const char* names[6] = {"lp", "mp", "hp", "lk", "mk", "hk"};
     for (const auto& p : script) {
         if (frame < p.frame || frame >= p.until) continue;
         auto& o = in.player[static_cast<size_t>(p.player)];
-        if (p.control == "up") o.up = true;
-        else if (p.control == "down") o.down = true;
-        else if (p.control == "left") o.left = true;
-        else if (p.control == "right") o.right = true;
-        else if (p.control == "start") o.start = true;
+        if (p.control == "start") o.start = true;
         else if (p.control == "coin") o.coin = true;
         for (size_t b = 0; b < 6; ++b)
             if (p.control == names[b]) o.button[b] = true;
@@ -597,8 +605,22 @@ int main(int argc, char** argv) {
     Uint64 volumeShownUntil = 0;
     Uint64 stateShownUntil = 0;
     std::string stateMessage;
-    std::array<int, 4> prevDir{};
-    const int ways = input::waysFromString(machine && emu::findGame(setName) ? emu::findGame(setName)->joystick : "8-way");
+    // Joystick directions: Automatic / Four-way / Eight-way per player, then the game's own override.
+    std::array<input::DirectionFilter, 2> dirFilter;
+    {
+        const auto* gi = machine ? emu::findGame(setName) : nullptr;
+        const auto cls = input::classifyStick(setName, gi ? gi->joystick : "8-way");
+        auto js = input::loadJoystickSettings(paths.controlsFile());
+        js = input::loadGameJoystickSettings(paths.configs() / "games" / (setName + ".toml"), js);
+        for (size_t p = 0; p < 2; ++p) {
+            dirFilter[p].setWays(input::effectiveWays(js.mode[p], cls));
+            dirFilter[p].setTapHoldFrames(js.tapHold);
+        }
+        log::info("joystick: P1 " + std::string(input::joystickModeKey(js.mode[0])) + " -> " +
+                  std::to_string(dirFilter[0].ways()) + "-way, P2 " + input::joystickModeKey(js.mode[1]) + " -> " +
+                  std::to_string(dirFilter[1].ways()) + "-way (" + (cls.verified ? "verified" : "unverified") +
+                  " classification)");
+    }
     Uint64 last = SDL_GetTicksNS(), loopStart = last, accumulator = 0;
     const Uint64 startedNs = last;
     double avgFrameNs = 1e9 / 60.0;
@@ -714,7 +736,7 @@ int main(int argc, char** argv) {
                 if (opt.mode == Mode::Game) loadNvram(paths, setName, *fresh);
                 machine = std::move(fresh);  // the old machine and all its memory are released here
                 audio->clear();
-                prevDir = {};
+                for (auto& f : dirFilter) f.reset();
                 for (auto& c : coinStart) c = CoinStart{};
                 accumulator = 0;
             } else {
@@ -788,7 +810,9 @@ int main(int argc, char** argv) {
             }
             loopStart = now;
             for (int f = 0; f < toRun; ++f) {
-                emu::CabinetInput in = toCabinetInput(controls.logical(), ways, prevDir);
+                auto panels = controls.logical();
+                applyScriptDirections(script, machineFrames, panels);
+                emu::CabinetInput in = toCabinetInput(panels, dirFilter);
                 for (size_t p = 0; p < 2; ++p) {
                     coinStart[p].step(in.player[p].coin, in.player[p].start);
                     in.player[p].coin = in.player[p].coin || controls.logical()[p].coin;    // own COIN button

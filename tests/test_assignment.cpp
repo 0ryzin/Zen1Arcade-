@@ -349,7 +349,7 @@ TEST("Calibration: drift is re-centred, range rescaled, dead zone applied") {
     CHECK_EQ(dx, 0);
 }
 
-TEST("Calibration: digital sticks are detected and left alone; 4-way and 2-way restriction") {
+TEST("Calibration: digital sticks are detected and left alone") {
     using namespace zen1::input;
     CalibrationRecorder r;
     r.beginCentre();
@@ -358,18 +358,6 @@ TEST("Calibration: digital sticks are detected and left alone; 4-way and 2-way r
     for (double v : {-1.0, 0.0, 1.0, -1.0, 1.0}) r.add(v, -v);
     CHECK(r.looksDigital());
     CHECK(r.result(0.3).digital);
-    int dx = 1, dy = -1;
-    restrictWays(4, dx, dy, 1, 0);  // was right, now up-right: up is new
-    CHECK_EQ(dx, 0);
-    CHECK_EQ(dy, -1);
-    dx = 1; dy = -1;
-    restrictWays(4, dx, dy, 0, -1);  // was up: right is new
-    CHECK_EQ(dx, 1);
-    CHECK_EQ(dy, 0);
-    dx = -1; dy = 1;
-    restrictWays(2, dx, dy, 0, 0);
-    CHECK_EQ(dy, 0);
-    CHECK_EQ(waysFromString("4-way"), 4);
 }
 
 TEST("Calibration saves per controller and resets") {

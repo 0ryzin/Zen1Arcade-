@@ -3,6 +3,8 @@
 
 #include "zen1/settings.hpp"
 
+#include <algorithm>
+
 namespace zen1::input {
 namespace {
 const char* section(int p) { return p == 0 ? "player1" : "player2"; }
@@ -91,6 +93,43 @@ bool saveButtonMaps(const std::filesystem::path& file, const std::array<PanelBut
             s.set(sec + actionKey(a), maps[static_cast<size_t>(p)][a].toString());
         }
     }
+    return s.save(file, error);
+}
+
+JoystickSettings loadJoystickSettings(const std::filesystem::path& file) {
+    Settings s;
+    s.load(file);
+    JoystickSettings j;
+    j.mode[0] = joystickModeFromString(s.getString("joystick.player1"));
+    j.mode[1] = joystickModeFromString(s.getString("joystick.player2"));
+    j.tapHold = static_cast<int>(std::clamp<long long>(s.getInt("joystick.tap_hold", 0), 0, 8));
+    return j;
+}
+
+bool saveJoystickMode(const std::filesystem::path& file, int player, JoystickMode mode, std::string* error) {
+    Settings s;
+    if (!s.load(file, error)) return false;
+    s.set(player == 1 ? "joystick.player2" : "joystick.player1", std::string(joystickModeKey(mode)));
+    return s.save(file, error);
+}
+
+JoystickSettings loadGameJoystickSettings(const std::filesystem::path& file, JoystickSettings base) {
+    Settings s;
+    s.load(file);
+    if (s.has("controls.joystick")) {
+        const auto m = joystickModeFromString(s.getString("controls.joystick"));
+        base.mode = {m, m};
+    }
+    if (s.has("controls.tap_hold"))
+        base.tapHold = static_cast<int>(std::clamp<long long>(s.getInt("controls.tap_hold", 0), 0, 8));
+    return base;
+}
+
+bool saveGameJoystickMode(const std::filesystem::path& file, std::optional<JoystickMode> mode, std::string* error) {
+    Settings s;
+    if (!s.load(file, error)) return false;
+    if (mode) s.set("controls.joystick", std::string(joystickModeKey(*mode)));
+    else s.remove("controls.joystick");
     return s.save(file, error);
 }
 

@@ -22,6 +22,8 @@ Item {
     property int choice: 0
     readonly property var choices: ["PLAYER 1", "PLAYER 2", "BOTH PLAYERS", "CANCEL"]
     property var devs: zen1.devices
+    readonly property var st: zen1.settings
+    function joyName(v) { return ({ "auto": "AUTOMATIC", "four-way": "FOUR-WAY", "eight-way": "EIGHT-WAY" })[v] || "AUTOMATIC" }
     Connections { target: zen1; function onChanged() { page.devs = zen1.devices } }
     onVisibleChanged: if (visible) { devs = zen1.devices; focusArea = "menu"; choosing = false }
 
@@ -79,6 +81,10 @@ Item {
             { label: "Player 1 buttons", value: ">", kind: "action", run: function() { page.openButtons(0) } },
             { label: "Player 2 buttons", value: ">", kind: "action", run: function() { page.openButtons(1) } },
             { header: "JOYSTICKS" },
+            { label: "Player 1 directions", key: "joystick.p1", kind: "choice", cur: page.st.joyP1,
+              options: ["auto", "four-way", "eight-way"], value: page.joyName(page.st.joyP1) },
+            { label: "Player 2 directions", key: "joystick.p2", kind: "choice", cur: page.st.joyP2,
+              options: ["auto", "four-way", "eight-way"], value: page.joyName(page.st.joyP2) },
             { label: "Calibrate Player 1 stick", value: ">", kind: "action", run: function() { page.openCalibrate(0) } },
             { label: "Calibrate Player 2 stick", value: ">", kind: "action", run: function() { page.openCalibrate(1) } },
             { label: "Reset P1 calibration", value: ">", kind: "action", run: function() { zen1.calibrationReset(0) } },

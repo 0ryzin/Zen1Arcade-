@@ -4,10 +4,12 @@
 #pragma once
 
 #include "zen1/input/assignment.hpp"
+#include "zen1/input/fourway.hpp"
 #include "zen1/input/mapping.hpp"
 
 #include <array>
 #include <filesystem>
+#include <optional>
 #include <string>
 
 namespace zen1::input {
@@ -29,5 +31,23 @@ bool savePlayerBindings(const std::filesystem::path& controlsFile,
 std::array<PanelButtonMap, 2> loadButtonMaps(const std::filesystem::path& controlsFile);
 bool saveButtonMaps(const std::filesystem::path& controlsFile, const std::array<PanelButtonMap, 2>& maps,
                     std::string* error = nullptr);
+
+// Joystick direction settings. Global, in controls.toml:
+//   [joystick]  player1 = "auto"  player2 = "auto"  tap_hold = 0
+// A game can override them in Configurations/games/<set>.toml:
+//   [controls]  joystick = "four-way"  tap_hold = 2
+// (a per-game joystick value replaces both players' global mode for that game).
+struct JoystickSettings {
+    std::array<JoystickMode, 2> mode{JoystickMode::Automatic, JoystickMode::Automatic};
+    int tapHold = 0;  // frames, 0 = off
+};
+JoystickSettings loadJoystickSettings(const std::filesystem::path& controlsFile);
+bool saveJoystickMode(const std::filesystem::path& controlsFile, int player, JoystickMode mode,
+                      std::string* error = nullptr);
+// Applies a game's own overrides on top of the global settings.
+JoystickSettings loadGameJoystickSettings(const std::filesystem::path& gameFile, JoystickSettings base);
+// mode == nullopt removes the override.
+bool saveGameJoystickMode(const std::filesystem::path& gameFile, std::optional<JoystickMode> mode,
+                          std::string* error = nullptr);
 
 } // namespace zen1::input

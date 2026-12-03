@@ -42,11 +42,7 @@ double normalizeAxis(int value, int min, int max);
 void calibratedPosition(const StickCalibration& c, double nx, double ny, double& x, double& y);
 void stickDirection(const StickCalibration& c, double nx, double ny, int& dx, int& dy);
 
-// Restricts an 8-way direction for 4-way or 2-way games. For 4-way, a
-// diagonal keeps the newly added axis (the way an arcade 4-way gate turns
-// corners); prevDx/prevDy are the last restricted direction.
-void restrictWays(int ways, int& dx, int& dy, int prevDx, int prevDy);
-int waysFromString(const std::string& joystick);  // "8-way" -> 8, "4-way" -> 4, "2-way" -> 2
+// (4-way and 2-way restriction lives in zen1/input/fourway.hpp.)
 
 // Collects samples for the wizard.
 class CalibrationRecorder {

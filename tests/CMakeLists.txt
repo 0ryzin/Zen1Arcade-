@@ -15,7 +15,8 @@ add_executable(zen1_tests
     test_c1942.cpp
     test_consoles.cpp
     test_menu_nav.cpp
-    test_dkong.cpp)
+    test_dkong.cpp
+    test_fourway.cpp)
 target_include_directories(zen1_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ../machines/dkong)
 if(TARGET SDL3::SDL3)
     find_package(Threads REQUIRED)

@@ -540,6 +540,13 @@ QVariantMap Backend::settings() const {
         m[QStringLiteral("gameBezel")] = QString::fromStdString(g.getString("display.bezel", "default"));
         m[QStringLiteral("gameAnchor")] = QString::fromStdString(g.getString("display.anchor", "default"));
         m[QStringLiteral("gameCrop")] = QString::fromStdString(g.getString("display.crop"));
+        m[QStringLiteral("gameJoy")] = QString::fromStdString(g.getString("controls.joystick", "default"));
+    }
+    {
+        // Joystick directions per player (controls.toml): auto, four-way or eight-way.
+        const auto j = zen1::input::loadJoystickSettings(controlsFile_.toStdString());
+        m[QStringLiteral("joyP1")] = QString::fromUtf8(zen1::input::joystickModeKey(j.mode[0]));
+        m[QStringLiteral("joyP2")] = QString::fromUtf8(zen1::input::joystickModeKey(j.mode[1]));
     }
     m[QStringLiteral("bezel")] = QString::fromStdString(d.getString("game.bezel", "black"));
     m[QStringLiteral("anchor")] = QString::fromStdString(d.getString("game.anchor", "auto"));
@@ -558,6 +565,26 @@ QVariantMap Backend::settings() const {
 void Backend::setSetting(const QString& key, const QVariant& value) {
     if (key == QStringLiteral("audio.volume")) {
         setVolume(value.toInt());
+        return;
+    }
+    if (key == QStringLiteral("joystick.p1") || key == QStringLiteral("joystick.p2")) {
+        const bool p2 = key == QStringLiteral("joystick.p2");
+        const auto mode = zen1::input::joystickModeFromString(value.toString().toStdString());
+        QDir().mkpath(configsDir_);
+        zen1::input::saveJoystickMode(controlsFile_.toStdString(), p2 ? 1 : 0, mode);
+        emit settingsChanged();
+        return;
+    }
+    if (key == QStringLiteral("pergame.joystick")) {
+        // This game's own direction mode; "default" goes back to the player settings.
+        if (selectedSet_.isEmpty()) return;
+        QDir().mkpath(configsDir_ + QStringLiteral("/games"));
+        const QString file = configsDir_ + QStringLiteral("/games/") + selectedSet_ + QStringLiteral(".toml");
+        if (value.toString() == QStringLiteral("default"))
+            zen1::input::saveGameJoystickMode(file.toStdString(), std::nullopt);
+        else
+            zen1::input::saveGameJoystickMode(file.toStdString(), zen1::input::joystickModeFromString(value.toString().toStdString()));
+        emit settingsChanged();
         return;
     }
     if (key.startsWith(QStringLiteral("pergame."))) {
