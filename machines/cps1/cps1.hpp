@@ -117,6 +117,8 @@ public:
     std::vector<std::uint16_t>& objram(int bank) { return objram_[static_cast<size_t>(bank & 1)]; }
     void latchCps2Objects();
     const std::vector<std::uint16_t>& decryptedOpcodes() const { return decrypted_; }
+    // For tests: replace the opcode view of the program ROM (and restart the machine).
+    void setDecryptedOpcodesForTest(std::vector<std::uint16_t> v) { decrypted_ = std::move(v); reset(); }
     std::vector<std::uint16_t>& gfxram() { return gfxram_; }
     std::array<std::uint16_t, 0x20>& cpsA() { return cpsA_; }
     std::array<std::uint16_t, 0x20>& cpsB() { return cpsB_; }

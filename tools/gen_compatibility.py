@@ -13,6 +13,14 @@ import sys
 
 # set -> (where it was tested, notes). Empty: no real ROM set has been run.
 TESTED = {
+    "ssf2": ("Partly: scripted headless run",
+             "Experimental. The real merged ROM set (every file CRC-checked; identified as ssf2, World 931005) boots, "
+             "runs the attract mode, takes a coin and Start, shows the character select, the VS screen and fights; "
+             "10 minutes of random play (several stages, rounds, the continue screen, a second character select) "
+             "rendered correctly and played sound. The revisions ssf2r1, ssf2u, ssf2a, ssf2ar1, ssf2j, ssf2jr1, "
+             "ssf2jr2 and ssf2h reach a fight the same way. Driven by a script, not played by a person; not tried "
+             "with a real panel, the Steam Deck or the cabinet. QSound is the built-in approximation. "
+             "See docs/CPS2_NOTES.md."),
     "dkong": ("Partly: scripted headless run",
               "Experimental. The real ROM set (CRCs checked) boots, takes a coin, starts, and the game plays: walking, "
               "jumping, a full ladder, barrel death, the stage-clear sequence into the rivets screen (reached by "

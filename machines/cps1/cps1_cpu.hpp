@@ -12,13 +12,25 @@ namespace zen1::cps1 {
 
 struct Cps1Machine::Cpu68k : moira::Moira {
     Cps1Machine* m = nullptr;
-    moira::u8 read8(moira::u32 a) const override { return m->read8(a & 0xffffff); }
+    // CPS-2: every program-space read (instruction words, immediates and PC-relative data, in
+    // words and in bytes) goes through the decrypting 68000 and comes from the decrypted copy of
+    // the ROM; data-space reads see the ROM as it is. A byte read takes the byte of the
+    // decrypted word. Games keep lookup tables in the encrypted code area and read them with
+    // PC-relative byte accesses (e.g. the Super Street Fighter II character-select cursor map).
+    bool decryptedRead(moira::u32 a) const {
+        return !m->decryptedOpcodes().empty() && a < 0x400000 && (getFC() & 3) == 2;
+    }
+    moira::u8 read8(moira::u32 a) const override {
+        a &= 0xffffff;
+        if (decryptedRead(a)) {
+            const std::uint16_t w = m->decryptedOpcodes()[a >> 1];
+            return static_cast<moira::u8>((a & 1) ? w : (w >> 8));
+        }
+        return m->read8(a);
+    }
     moira::u16 read16(moira::u32 a) const override {
         a &= 0xffffff;
-        // CPS-2: program-space reads (instruction words, PC-relative data)
-        // come from the decrypted copy of the ROM.
-        if (!m->decryptedOpcodes().empty() && a < 0x400000 && (getFC() & 3) == 2)
-            return m->decryptedOpcodes()[a >> 1];
+        if (decryptedRead(a)) return m->decryptedOpcodes()[a >> 1];
         return m->read16(a);
     }
     void write8(moira::u32 a, moira::u8 v) const override { m->write8(a & 0xffffff, v); }

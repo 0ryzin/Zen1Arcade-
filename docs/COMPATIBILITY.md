@@ -14,7 +14,7 @@ that revision, and files shared with a parent set are found in any zip in
 | Hardware | Games | Tested on real ROMs |
 |---|---|---|
 | Capcom CPS-1 | 136 | 0 |
-| Capcom CPS-2 | 291 | 0 |
+| Capcom CPS-2 | 291 | 1 |
 | Namco Pac-Man | 3 | 0 |
 | Namco Galaxian | 5 | 0 |
 | SNK Neo Geo MVS | 122 | 0 |
@@ -399,7 +399,7 @@ Known issues for all games on this hardware: Needs the set's own .key file (in c
 | Super Street Fighter II X: Grand Master Challenge (Japan 940223 rent version) (1994) | ssf2xjr1r | ZIP ROM set (needs ssf2t.zip) | 2 | 8-way | Light Punch, Medium Punch, Heavy Punch, Light Kick, Medium Kick, Heavy Kick | Yes | No |  |
 | Super Street Fighter II X: Grand Master Challenge (Japan 940223) (1994) | ssf2xjr1 | ZIP ROM set (needs ssf2t.zip) | 2 | 8-way | Light Punch, Medium Punch, Heavy Punch, Light Kick, Medium Kick, Heavy Kick | Yes | No |  |
 | Super Street Fighter II X: Grand Master Challenge (Japan 940311) (1994) | ssf2xj | ZIP ROM set (needs ssf2t.zip) | 2 | 8-way | Light Punch, Medium Punch, Heavy Punch, Light Kick, Medium Kick, Heavy Kick | Yes | No |  |
-| Super Street Fighter II: The New Challengers (1993) | ssf2 | ZIP ROM set | 2 | 8-way | Light Punch, Medium Punch, Heavy Punch, Light Kick, Medium Kick, Heavy Kick | Yes | No |  |
+| Super Street Fighter II: The New Challengers (1993) | ssf2 | ZIP ROM set | 2 | 8-way | Light Punch, Medium Punch, Heavy Punch, Light Kick, Medium Kick, Heavy Kick | Yes | Partly: scripted headless run | Experimental. The real merged ROM set (every file CRC-checked; identified as ssf2, World 931005) boots, runs the attract mode, takes a coin and Start, shows the character select, the VS screen and fights; 10 minutes of random play (several stages, rounds, the continue screen, a second character select) rendered correctly and played sound. The revisions ssf2r1, ssf2u, ssf2a, ssf2ar1, ssf2j, ssf2jr1, ssf2jr2 and ssf2h reach a fight the same way. Driven by a script, not played by a person; not tried with a real panel, the Steam Deck or the cabinet. QSound is the built-in approximation. See docs/CPS2_NOTES.md. |
 | Super Street Fighter II: The New Challengers (Asia 930914) (1993) | ssf2ar1 | ZIP ROM set (needs ssf2.zip) | 2 | 8-way | Light Punch, Medium Punch, Heavy Punch, Light Kick, Medium Kick, Heavy Kick | Yes | No |  |
 | Super Street Fighter II: The New Challengers (Asia 931005) (1993) | ssf2a | ZIP ROM set (needs ssf2.zip) | 2 | 8-way | Light Punch, Medium Punch, Heavy Punch, Light Kick, Medium Kick, Heavy Kick | Yes | No |  |
 | Super Street Fighter II: The New Challengers (Hispanic 930911) (1993) | ssf2h | ZIP ROM set (needs ssf2.zip) | 2 | 8-way | Light Punch, Medium Punch, Heavy Punch, Light Kick, Medium Kick, Heavy Kick | Yes | No |  |

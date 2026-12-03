@@ -7,6 +7,8 @@
 #include "zen1/emu/games.hpp"
 #include "zen1_test.hpp"
 
+#include <algorithm>
+#include <cstdlib>
 #include <cstddef>
 #include <cmath>
 
@@ -214,4 +216,80 @@ TEST("CPS-2: decryption is applied only inside the key's range and only to progr
     const std::uint32_t key2[2] = {0x12345679, 0x9abcdef0};
     cps1::cps2crypt::decrypt(rom.data(), dec2.data(), static_cast<int>(rom.size() * 2), key2, 0, 0x10000 / 2);
     CHECK(dec2 != dec);
+}
+
+TEST("CPS-2: PC-relative byte and word reads see the decrypted program, data-space reads the ROM as it is") {
+    // Games keep lookup tables in the encrypted code area and read them with PC-relative accesses
+    // (Super Street Fighter II's character-select cursor map is read with move.b (d16,PC),Dn).
+    auto r = cps2Regions();
+    auto& rom = r["maincpu"];
+    std::vector<std::uint16_t> dec(rom.size() / 2, 0);
+    auto both = [&](std::uint32_t a, std::uint16_t v) {
+        put16(rom, a, v);
+        dec[a / 2] = v;
+    };
+    // Vectors (read as data) in both views.
+    both(0x00, 0x00ff); both(0x02, 0xfff0); both(0x04, 0x0000); both(0x06, 0x0400);
+    // The program is what the CPU executes: it is only present in the decrypted view.
+    auto code = [&](std::uint32_t a, std::uint16_t v) { dec[a / 2] = v; };
+    code(0x400, 0x103a); code(0x402, 0x01fe);                         // move.b ($600,PC),D0   (table byte 0)
+    code(0x404, 0x13c0); code(0x406, 0x00ff); code(0x408, 0x8000);    // move.b D0,$ff8000
+    code(0x40a, 0x103a); code(0x40c, 0x01f5);                         // move.b ($601,PC),D0   (table byte 1)
+    code(0x40e, 0x13c0); code(0x410, 0x00ff); code(0x412, 0x8001);    // move.b D0,$ff8001
+    code(0x414, 0x303a); code(0x416, 0x01ea);                         // move.w ($600,PC),D0   (table word)
+    code(0x418, 0x33c0); code(0x41a, 0x00ff); code(0x41c, 0x8002);    // move.w D0,$ff8002
+    code(0x41e, 0x1039); code(0x420, 0x0000); code(0x422, 0x0600);    // move.b $600.l,D0      (data space)
+    code(0x424, 0x13c0); code(0x426, 0x00ff); code(0x428, 0x8004);    // move.b D0,$ff8004
+    code(0x42a, 0x60fe);                                              // bra *
+    // The table: ROM as stored (encrypted) versus what the decrypting CPU sees.
+    put16(rom, 0x600, 0x1122);
+    dec[0x600 / 2] = 0xa55a;
+    cps1::Cps1Machine m(sfa3(), std::move(r));
+    m.setDecryptedOpcodesForTest(dec);
+    for (int f = 0; f < 3; ++f) m.runFrame();
+    CHECK_EQ(m.read16(0xff8000), static_cast<std::uint16_t>(0xa55a));  // bytes 0 and 1 of the decrypted word
+    CHECK_EQ(m.read16(0xff8002), static_cast<std::uint16_t>(0xa55a));  // the word
+    CHECK_EQ(m.read16(0xff8004) >> 8, static_cast<std::uint16_t>(0x11));  // data read: the raw ROM byte
+}
+
+// ---- the real game (opt-in) ----
+// ROM sets are copyrighted and never part of this repository. Point ZEN1_CPS2_ROMS at a folder
+// holding ssf2.zip to run this; without it the test is skipped.
+TEST("CPS-2 (real ROM set, optional): Super Street Fighter II reaches character select, the VS screen and a fight") {
+    const char* dir = std::getenv("ZEN1_CPS2_ROMS");
+    if (!dir) return;
+    std::string err;
+    auto mp = emu::createMachine("ssf2", dir, &err);
+    CHECK(mp != nullptr);
+    if (!mp) return;
+    std::vector<std::int16_t> audio;
+    bool cursorValid = true;
+    int fightColours = 0;
+    for (int f = 0; f < 2800; ++f) {
+        emu::CabinetInput in{};
+        auto& p = in.player[0];
+        p.coin = f >= 300 && f < 305;
+        p.start = f >= 1000 && f < 1010;
+        if (f > 900 && f % 90 < 4) p.button[0] = true;
+        mp->setInput(in);
+        mp->runFrame();
+        audio.clear();
+        mp->takeAudio(audio);
+        if (f > 1000) {
+            auto* cm = dynamic_cast<cps1::Cps1Machine*>(mp.get());
+            // The character-select cursor map is read with PC-relative byte accesses; a wrong
+            // read left a wild value here and the game then ran away.
+            cursorValid = cursorValid && (cm->read16(0xff875e) & 0xff) <= 0x0f;
+        }
+        if (f == 2700) {
+            std::vector<std::uint32_t> seen;
+            const auto* px = mp->frame();
+            const auto vi = mp->video();
+            for (int i = 0; i < vi.width * vi.height; i += 7) seen.push_back(px[i]);
+            std::sort(seen.begin(), seen.end());
+            fightColours = static_cast<int>(std::unique(seen.begin(), seen.end()) - seen.begin());
+        }
+    }
+    CHECK(cursorValid);
+    CHECK(fightColours > 80);   // a stage background and two fighters (131 measured); broken: 2
 }
