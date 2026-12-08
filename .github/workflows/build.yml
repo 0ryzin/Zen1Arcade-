@@ -35,7 +35,8 @@ jobs:
             libgl1-mesa-dev libegl1-mesa-dev libgbm-dev libdrm-dev libxkbcommon-dev \
             libwayland-dev wayland-protocols libdecor-0-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev libxfixes-dev libxtst-dev \
-            libpulse-dev libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libfuse2
+            libpulse-dev libasound2-dev libpipewire-0.3-dev libudev-dev libdbus-1-dev libfuse2 \
+            libgles-dev libbz2-dev
 
       - name: Cache SDL3
         id: sdl3-cache
@@ -58,7 +59,8 @@ jobs:
           # GCC 12: the 68000 core (Moira) needs full C++20 support.
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12 \
-            -DCMAKE_PREFIX_PATH=/opt/sdl3 -DCMAKE_INSTALL_PREFIX=/usr
+            -DCMAKE_PREFIX_PATH=/opt/sdl3 -DCMAKE_INSTALL_PREFIX=/usr \
+            -DZEN1_WITH_SYS256=ON
           # Fail loudly if either program was skipped.
           grep -q zen1-engine build/build.ninja
           grep -q zen1-arcade build/build.ninja

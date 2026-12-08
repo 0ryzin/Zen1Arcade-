@@ -17,6 +17,7 @@ add_executable(zen1_tests
     test_menu_nav.cpp
     test_dkong.cpp
     test_fourway.cpp
+    test_sys256.cpp
     test_collections.cpp
     ../apps/engine/library_scan.cpp)
 target_include_directories(zen1_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ../machines/dkong ../apps/engine)
@@ -28,3 +29,7 @@ if(TARGET SDL3::SDL3)
 endif()
 target_link_libraries(zen1_tests PRIVATE zen1::common zen1::input zen1::display zen1::machines)
 add_test(NAME zen1_tests COMMAND zen1_tests)
+
+if(ZEN1_WITH_SYS256)
+    target_compile_definitions(zen1_tests PRIVATE ZEN1_HAVE_SYS256=1)
+endif()

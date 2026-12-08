@@ -39,3 +39,23 @@ index 7eb9460..af062ed 100644
  
  	//Don't write to alpha in PSMCT24
  	if(frame.nPsm == PSMCT24)
+diff --git a/Source/iop/namco_sys246/Iop_NamcoSys246.h b/Source/iop/namco_sys246/Iop_NamcoSys246.h
+index 1933015..083857a 100644
+--- a/Source/iop/namco_sys246/Iop_NamcoSys246.h
++++ b/Source/iop/namco_sys246/Iop_NamcoSys246.h
+@@ -23,6 +23,15 @@ namespace Iop
+ 		class CSys246 : public CModule, public CPadInterface, public CScreenPositionListener
+ 		{
+ 		public:
++			//Zen1: a coin dropped in a coin chute (JVS coin counter 0 or 1).
++			void InsertCoin(unsigned int slot)
++			{
++				if(slot == 0)
++					m_coin1++;
++				else
++					m_coin2++;
++			}
++
+ 			enum class JVS_MODE
+ 			{
+ 				DEFAULT,

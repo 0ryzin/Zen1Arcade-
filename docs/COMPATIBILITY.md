@@ -20,6 +20,7 @@ that revision, and files shared with a parent set are found in any zip in
 | SNK Neo Geo MVS | 123 | 1 |
 | Capcom 1942 | 4 | 0 |
 | Nintendo Donkey Kong | 1 | 1 |
+| Namco System 256 | 1 | 1 |
 
 ## Capcom CPS-1
 
@@ -630,6 +631,12 @@ Known issues for all games on this hardware: Experimental. Sound is a time-domai
 | Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
 |---|---|---|---|---|---|---|---|---|
 | Donkey Kong (US set 1) (1981) | dkong | ZIP ROM set | 2 | 4-way | Jump | Yes | Partly: scripted headless run | Experimental. The real ROM set (CRCs checked) boots, takes a coin, starts, and the game plays: walking, jumping, a full ladder, barrel death, the stage-clear sequence into the rivets screen (reached by placing Mario by Pauline) and 100 000 frames of random play without a crash. Driven by a script, not played by a person; not tried with a real panel, the Steam Deck or the cabinet. Not every screen (pie factory, elevators, rivets completion) has been played through. Sound: the 8035 and a behavioural model of the analogue circuits; music and effects matched against an arcade gameplay recording (scenes correlate at r = 0.85 to 0.98, same pitch and tempo); tone and level fitted to that recording by default (circuit-only voicing via ZEN1_DKONG_CIRCUIT_SOUND=1); not heard on speakers: see docs/DONKEY_KONG_SOUND.md. |
+
+## Namco System 256
+
+| Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
+|---|---|---|---|---|---|---|---|---|
+| Super Dragon Ball Z (2005) | superdbz | ZIP (dongle) + DVD image (CHD) | 2 | 8-way | 4 | Yes | Partly: scripted headless run | Experimental, Linux builds only (Play!'s PS2 core inside Zen1). With the user's dongle zip and db1.chd (both checked against MAME): boot, intro, title, attract, coins, start, World Map and full fights to K.O., continue and game over, with sound. Below full speed on software GL (about 22-25 frames a second in fights); not tried on a real GPU, the Steam Deck or the cabinet; not played by a person. See docs/SYSTEM256.md. |
 
 ## Home consoles and handhelds
 

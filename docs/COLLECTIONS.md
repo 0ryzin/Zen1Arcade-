@@ -50,7 +50,7 @@ that. BIOS sets (`neogeo.zip`, `qsound.zip`...) may be anywhere in `Games`, in `
 * The frontend watches `Games` and each folder directly in it; a change rescans after 2.5 s (never while a
   game is running). New folders are watched from the next scan. Changes deeper inside a collection's own
   subfolders are seen at the next rescan or restart.
-* Collages are saved in `Artwork/collections/` under a name made from the collection's name and, for each
+* Collages are saved in `Artwork/collections/` under a name (`collections::collageKey`, tested) made from the collection's name and, for each
   pictured game, its set, title and artwork file (path, size and time). Changing a game's artwork, or the
   games in the folder, gives a new name and a new collage; collages nothing uses any more are deleted.
   Entering or leaving a collection redraws nothing and rescans nothing.

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "zen1/collections.hpp"
 
+#include <cstdint>
+#include <cstdio>
+
 #include <algorithm>
 #include <cctype>
 
@@ -66,6 +69,32 @@ std::vector<int> collageChoice(const std::vector<bool>& hasArtwork) {
     for (int pass = 0; pass < 2 && out.size() < 4; ++pass)
         for (size_t i = 0; i < hasArtwork.size() && out.size() < 4; ++i)
             if (hasArtwork[i] == (pass == 0)) out.push_back(static_cast<int>(i));
+    return out;
+}
+
+std::string collageKey(const std::string& collection, const std::vector<CollagePart>& parts) {
+    // Two independent 64-bit FNV-1a hashes of a length-prefixed encoding (no
+    // two different inputs encode the same).
+    std::uint64_t a = 0xcbf29ce484222325ull, b = 0x84222325cbf29ce4ull;
+    auto add = [&](const std::string& field) {
+        const std::string item = std::to_string(field.size()) + ":" + field;
+        for (unsigned char c : item) {
+            a = (a ^ c) * 0x100000001b3ull;
+            b = (b ^ static_cast<unsigned char>(c + 0x5b)) * 0x100000001b3ull;
+        }
+    };
+    add("zen1-collage-v2");
+    add(collection);
+    for (const auto& p : parts) {
+        add(p.set);
+        add(p.title);
+        add(p.artwork);
+        add(std::to_string(p.artworkTime));
+        add(std::to_string(p.artworkSize));
+    }
+    char out[21];
+    std::snprintf(out, sizeof out, "%016llx%04llx", static_cast<unsigned long long>(a),
+                  static_cast<unsigned long long>(b >> 48));
     return out;
 }
 

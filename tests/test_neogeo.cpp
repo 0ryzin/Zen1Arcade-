@@ -203,8 +203,8 @@ TEST("Neo Geo: 120+ standard MVS games listed, needing neogeo.zip") {
     const auto* ms3 = emu::findGame("mslug3");    // SMA + CMC42, tested with the real set
     CHECK(ms3 != nullptr);
     CHECK_EQ(ms3->buttonNames.size(), static_cast<size_t>(3));
-    // Super Dragon Ball Z is recognised, with the hardware it needs, but not runnable.
-    CHECK(emu::findGame("superdbz") == nullptr);
+    // Super Dragon Ball Z runs only in builds with the System 256 machine (tests/test_sys256.cpp).
+    if (const auto* sd = emu::findGame("superdbz")) CHECK_EQ(sd->system, std::string("Namco System 256"));
     int n = 0;
     for (const auto& x : emu::supportedGames()) n += x.system == "SNK Neo Geo MVS";
     CHECK(n >= 120);

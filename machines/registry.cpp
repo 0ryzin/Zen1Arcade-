@@ -15,6 +15,9 @@
 #include "galaxian.hpp"
 #include "neogeo.hpp"
 #include "pacman.hpp"
+#ifdef ZEN1_HAVE_SYS256
+#include "sys256.hpp"
+#endif
 
 namespace zen1::cps1 {
 std::vector<emu::GameInfo> moduleGames();
@@ -41,6 +44,9 @@ const Module kModules[] = {
     {neogeo::moduleGames, neogeo::moduleRomFiles, neogeo::moduleCreate, neogeo::moduleMissing},
     {c1942::moduleGames, c1942::moduleRomFiles, c1942::moduleCreate},
     {dkong::moduleGames, dkong::moduleRomFiles, dkong::moduleCreate},
+#ifdef ZEN1_HAVE_SYS256
+    {sys256::moduleGames, sys256::moduleRomFiles, sys256::moduleCreate, sys256::moduleMissing},
+#endif
 };
 }  // namespace
 

@@ -14,7 +14,6 @@
 #include "zen1/version.hpp"
 
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QFont>
 #include <QImage>
 #include <QLinearGradient>
@@ -339,21 +338,21 @@ QString Backend::collageFor(const QString& name, const QVariantList& members) {
         hasArt.push_back(!f.isEmpty() && QFileInfo::exists(f));
     }
     const auto choice = zen1::collections::collageChoice(hasArt);
-    QCryptographicHash key(QCryptographicHash::Sha1);
-    key.addData(QByteArrayLiteral("zen1-collage-v1|"));
-    key.addData(name.toUtf8());
+    std::vector<zen1::collections::CollagePart> parts;
     for (int i : choice) {
         const QVariantMap g = members[i].toMap();
         const QFileInfo fi(files[i]);
-        key.addData(QStringLiteral("|%1|%2|%3|%4|%5")
-                        .arg(g.value(QStringLiteral("set")).toString(), g.value(QStringLiteral("title")).toString(),
-                             fi.absoluteFilePath(), QString::number(fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : 0),
-                             QString::number(fi.exists() ? fi.size() : 0))
-                        .toUtf8());
+        zen1::collections::CollagePart part;
+        part.set = g.value(QStringLiteral("set")).toString().toStdString();
+        part.title = g.value(QStringLiteral("title")).toString().toStdString();
+        part.artwork = files[i].isEmpty() ? std::string() : fi.absoluteFilePath().toStdString();
+        part.artworkTime = fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : 0;
+        part.artworkSize = fi.exists() ? fi.size() : 0;
+        parts.push_back(std::move(part));
     }
     QDir().mkpath(artworkDir_ + QStringLiteral("/collections"));
-    const QString out = artworkDir_ + QStringLiteral("/collections/") + QString::fromLatin1(key.result().toHex().left(20)) +
-                        QStringLiteral(".png");
+    const QString out = artworkDir_ + QStringLiteral("/collections/") +
+                        QString::fromStdString(zen1::collections::collageKey(name.toStdString(), parts)) + QStringLiteral(".png");
     collagesInUse_ << QFileInfo(out).absoluteFilePath();
     if (QFileInfo::exists(out)) return out;
 

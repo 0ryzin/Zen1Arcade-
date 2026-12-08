@@ -60,9 +60,9 @@ const std::vector<KnownGame>& knownGames() {
          "MIPS R4600 CPU, 3dfx Voodoo graphics and a hard-disk image (CHD)"},
         {"superdbz", "Super Dragon Ball Z (DB1 Ver. B)", "2005", "Banpresto / Spike", "Namco System 256", 2, "8-way", 0,
          "sys256",
-         "Namco System 256 is PlayStation 2 hardware (Emotion Engine, I/O processor, vector units, Graphics "
-         "Synthesizer, SPU2) with a DVD drive and a security dongle; none of it is emulated yet. The set also needs "
-         "sys256.zip (BIOS) and the DVD image superdbz/db1.chd (see docs/SYSTEM256.md)"},
+         "Namco System 256 runs only in Zen1 builds with the System 256 machine (Play!'s PS2 core, Linux, "
+         "ZEN1_WITH_SYS256); this build does not have it. The set is the dongle zip plus the DVD image "
+         "superdbz/db1.chd (see docs/SYSTEM256.md)"},
         {"mt_srage", "Streets of Rage (Mega-Tech)", "1991", "Sega", "Sega Mega-Tech", 2, "8-way", 3, "megatech",
          "Mega Drive hardware (Streets of Rage was a console game; Mega-Tech is its arcade release)"},
         {"qsound", "QSound DSP ROM", "1992", "Capcom", "Capcom CPS-2", 0, "", 0, "",

@@ -13,6 +13,12 @@ import sys
 
 # set -> (where it was tested, notes). Empty: no real ROM set has been run.
 TESTED = {
+    "superdbz": ("Partly: scripted headless run",
+                 "Experimental, Linux builds only (Play!'s PS2 core inside Zen1). With the user's dongle zip and "
+                 "db1.chd (both checked against MAME): boot, intro, title, attract, coins, start, World Map and full "
+                 "fights to K.O., continue and game over, with sound. Below full speed on software GL (about 22-25 "
+                 "frames a second in fights); not tried on a real GPU, the Steam Deck or the cabinet; not played by "
+                 "a person. See docs/SYSTEM256.md."),
     "mslug3": ("Partly: scripted headless run",
                "Experimental. The real MVS set (mslug3, revision 2000.4.1, green SMA; every file CRC-checked against "
                "MAME) with neogeo.zip boots, passes the game's watchdog copy check, runs the title and attract mode, "

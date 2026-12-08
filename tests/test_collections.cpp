@@ -124,6 +124,52 @@ TEST("Collections: the collage uses four different games, those with artwork fir
     CHECK(collections::collageChoice({}).empty());
 }
 
+TEST("Collections: the collage is redrawn exactly when what it shows changes") {
+    using zen1::collections::CollagePart;
+    using zen1::collections::collageKey;
+    const std::vector<CollagePart> base = {
+        {"sf2", "Street Fighter II", "/a/Artwork/sf2.png", 1000, 5000},
+        {"ssf2", "Super Street Fighter II", "/a/Artwork/ssf2.png", 2000, 6000},
+        {"sf2ce", "Street Fighter II' CE", "", 0, 0},  // no artwork: Zen1's marquee
+    };
+    const auto k = collageKey("Street Fighter Collection", base);
+    CHECK_EQ(k.size(), static_cast<size_t>(20));
+    CHECK_EQ(collageKey("Street Fighter Collection", base), k);  // same contents: the cached picture is reused
+    auto replaced = base;
+    replaced[0].artworkTime = 1001;  // a cover replaced (newer file)
+    CHECK(collageKey("Street Fighter Collection", replaced) != k);
+    auto resized = base;
+    resized[1].artworkSize = 6001;
+    CHECK(collageKey("Street Fighter Collection", resized) != k);
+    auto added = base;
+    added[2].artwork = "/a/Artwork/sf2ce.png";  // artwork added for the game that had none
+    added[2].artworkTime = 5;
+    CHECK(collageKey("Street Fighter Collection", added) != k);
+    auto fewer = base;
+    fewer.pop_back();  // a game moved out
+    CHECK(collageKey("Street Fighter Collection", fewer) != k);
+    CHECK(collageKey("SF Collection", base) != k);  // folder renamed
+    // Field boundaries cannot be confused ("ab"+"c" vs "a"+"bc").
+    CHECK(collageKey("x", {{"ab", "c", "", 0, 0}}) != collageKey("x", {{"a", "bc", "", 0, 0}}));
+    CHECK(collageKey("", {}) != collageKey("x", {}));
+}
+
+TEST("Collections: renaming or deleting a collection folder changes the scan, never the games") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / "zen1-collections-rename";
+    fs::remove_all(root);
+    fs::create_directories(root / "Old Name");
+    { std::ofstream(root / "Old Name" / "x.zip") << "x"; }
+    CHECK_EQ(zen1::collections::folderOf(root, root / "Old Name" / "x.zip"), std::string("Old Name"));
+    fs::rename(root / "Old Name", root / "New Name");
+    CHECK_EQ(zen1::collections::folderOf(root, root / "New Name" / "x.zip"), std::string("New Name"));
+    fs::rename(root / "New Name" / "x.zip", root / "x.zip");  // moved out: a loose game again
+    CHECK_EQ(zen1::collections::folderOf(root, root / "x.zip"), std::string());
+    fs::remove_all(root / "New Name");
+    CHECK(!fs::exists(root / "New Name"));
+    fs::remove_all(root);
+}
+
 TEST("Collections: the library scan groups games by folder and leaves loose games alone") {
     const fs::path g = freshDir("zen1-collections-scan");
     writeNes(g / "loose.nes");

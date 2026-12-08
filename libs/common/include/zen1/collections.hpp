@@ -41,4 +41,17 @@ Rect fitInside(double imageW, double imageH, const Rect& panel);
 // its original (alphabetical) order. Indices into `hasArtwork`.
 std::vector<int> collageChoice(const std::vector<bool>& hasArtwork);
 
+// What a collage shows, for its cache name: the collection's name and, for
+// each pictured game, its set, title and artwork file (path, size, time).
+struct CollagePart {
+    std::string set;
+    std::string title;
+    std::string artwork;          // absolute path, "" for Zen1's generated marquee
+    long long artworkTime = 0;    // modification time (ms), 0 when there is no file
+    long long artworkSize = 0;
+};
+// A 20-hex-digit name that changes whenever anything shown changes (a game
+// added or removed, a cover replaced, the folder renamed), and only then.
+std::string collageKey(const std::string& collection, const std::vector<CollagePart>& parts);
+
 }  // namespace zen1::collections

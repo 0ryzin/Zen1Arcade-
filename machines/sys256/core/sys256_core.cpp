@@ -1,0 +1,365 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Zen1's System 256 machine on Play!'s PS2 core (BSD-2-Clause, Copyright (c)
+// 2006-2026 Jean-Philip Desjardins). Built inside the Play! CMake project
+// (machines/sys256/core/CMakeLists.txt).
+//
+// Timing: the core runs on its own thread. At each vertical blank it waits
+// until Zen1 asks for the next frame, so one runFrame() is one emulated frame
+// and Zen1's own frame pacing, pause and fast-forward apply. Video: Play!'s
+// OpenGL ES GS renderer on an offscreen EGL surface, read back every flip.
+// Audio: the SPU2 output (44.1 kHz stereo) goes to Zen1's mixer.
+#include "sys256_core.hpp"
+
+#include "PS2VM.h"
+#include "PS2VM_Preferences.h"
+#include "AppConfig.h"
+#include "ControllerInfo.h"
+#include "PadHandler.h"
+#include "sound/SoundHandler.h"
+#include "gs/GSH_OpenGL/GSH_OpenGL.h"
+#include "ui_shared/ArcadeDefinition.h"
+#include "ui_shared/arcadedrivers/NamcoSys246Driver.h"
+#include "iop/namco_sys246/Iop_NamcoSys246.h"
+
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstring>
+#include <mutex>
+#include <stdexcept>
+#include <vector>
+
+namespace zen1::sys256 {
+namespace {
+std::filesystem::path g_settingsDir;  // set before Play!'s configuration is first used
+std::filesystem::path GetBasePathForZen1() {
+    return g_settingsDir.empty() ? std::filesystem::temp_directory_path() / "zen1-play" : g_settingsDir;
+}
+}  // namespace
+}  // namespace zen1::sys256
+
+// Play!'s front ends define where its configuration lives; Zen1 keeps it in its own data folder.
+fs::path CAppConfig::GetBasePath() const {
+    return zen1::sys256::GetBasePathForZen1();
+}
+
+namespace zen1::sys256 {
+namespace {
+
+using Button = PS2::CControllerInfo::BUTTON;
+
+// ---- video ----
+class HeadlessGs : public CGSH_OpenGL {
+public:
+    HeadlessGs(int w, int h) : w_(w), h_(h), pixels_(static_cast<size_t>(w) * h, 0xff000000u) {}
+
+    void InitializeImpl() override {
+        display_ = EGL_NO_DISPLAY;
+        // Surfaceless first (no window system needed, GPU or software), then the default display.
+        auto getPlatformDisplay =
+            reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
+        if (getPlatformDisplay) display_ = getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+        EGLint major = 0, minor = 0;
+        if (display_ == EGL_NO_DISPLAY || !eglInitialize(display_, &major, &minor)) {
+            display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+            if (!eglInitialize(display_, &major, &minor)) throw std::runtime_error("EGL is not available");
+        }
+        const EGLint configAttribs[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                                        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+                                        EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE};
+        EGLConfig config;
+        EGLint count = 0;
+        if (!eglChooseConfig(display_, configAttribs, &config, 1, &count) || count == 0)
+            throw std::runtime_error("no OpenGL ES 3 configuration through EGL");
+        const EGLint pbufferAttribs[] = {EGL_WIDTH, w_, EGL_HEIGHT, h_, EGL_NONE};
+        surface_ = eglCreatePbufferSurface(display_, config, pbufferAttribs);
+        eglBindAPI(EGL_OPENGL_ES_API);
+        const EGLint contextAttribs[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2, EGL_NONE};
+        context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, contextAttribs);
+        if (context_ == EGL_NO_CONTEXT) throw std::runtime_error("cannot create an OpenGL ES 3.2 context");
+        if (!eglMakeCurrent(display_, surface_, surface_, context_)) throw std::runtime_error("eglMakeCurrent failed");
+        renderer_ = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
+        PRESENTATION_PARAMS p;
+        p.windowWidth = static_cast<unsigned int>(w_);
+        p.windowHeight = static_cast<unsigned int>(h_);
+        p.mode = PRESENTATION_MODE_FIT;
+        SetPresentationParams(p);
+        CGSH_OpenGL::InitializeImpl();
+    }
+
+    void ReleaseImpl() override {
+        CGSH_OpenGL::ReleaseImpl();
+        eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (context_ != EGL_NO_CONTEXT) eglDestroyContext(display_, context_);
+        if (surface_ != EGL_NO_SURFACE) eglDestroySurface(display_, surface_);
+        eglTerminate(display_);
+    }
+
+    void PresentBackbuffer() override {
+        readback_.resize(pixels_.size() * 4);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glReadPixels(0, 0, w_, h_, GL_RGBA, GL_UNSIGNED_BYTE, readback_.data());
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            for (int y = 0; y < h_; ++y) {  // GL rows are bottom-up
+                const unsigned char* src = &readback_[static_cast<size_t>(h_ - 1 - y) * w_ * 4];
+                std::uint32_t* dst = &pixels_[static_cast<size_t>(y) * w_];
+                for (int x = 0; x < w_; ++x, src += 4)
+                    dst[x] = 0xff000000u | (std::uint32_t(src[0]) << 16) | (std::uint32_t(src[1]) << 8) | src[2];
+            }
+            ++flips_;
+        }
+        eglSwapBuffers(display_, surface_);
+    }
+
+    void copyTo(std::vector<std::uint32_t>& out) {
+        std::lock_guard<std::mutex> lk(m_);
+        out = pixels_;
+    }
+    long flips() {
+        std::lock_guard<std::mutex> lk(m_);
+        return flips_;
+    }
+    const std::string& renderer() const { return renderer_; }
+
+private:
+    int w_, h_;
+    EGLDisplay display_ = EGL_NO_DISPLAY;
+    EGLContext context_ = EGL_NO_CONTEXT;
+    EGLSurface surface_ = EGL_NO_SURFACE;
+    std::vector<unsigned char> readback_;
+    std::mutex m_;
+    std::vector<std::uint32_t> pixels_;
+    long flips_ = 0;
+    std::string renderer_;
+};
+
+// ---- audio ----
+class SoundSink : public CSoundHandler {
+public:
+    void Reset() override {
+        std::lock_guard<std::mutex> lk(m_);
+        buf_.clear();
+    }
+    void Write(int16* samples, unsigned int count, unsigned int) override {
+        std::lock_guard<std::mutex> lk(m_);
+        buf_.insert(buf_.end(), samples, samples + count);
+        constexpr size_t kMax = 44100 * 2;  // keep at most a second if nobody drains it
+        if (buf_.size() > kMax) buf_.erase(buf_.begin(), buf_.end() - static_cast<long>(kMax));
+    }
+    bool HasFreeBuffers() override { return true; }
+    void RecycleBuffers() override {}
+    void take(std::vector<std::int16_t>& out) {
+        std::lock_guard<std::mutex> lk(m_);
+        out.insert(out.end(), buf_.begin(), buf_.end());
+        buf_.clear();
+    }
+
+private:
+    std::mutex m_;
+    std::vector<std::int16_t> buf_;
+};
+
+// ---- input: the cabinet's two players as JVS players 1 and 2 ----
+class CabinetPad : public CPadHandler {
+public:
+    void set(const emu::CabinetInput& in) {
+        std::lock_guard<std::mutex> lk(m_);
+        in_ = in;
+    }
+    void Update(uint8* ram) override {
+        emu::CabinetInput in;
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            in = in_;
+        }
+        // A coin is counted on the press (the JVS coin counter, one shared chute).
+        int coins = 0;
+        for (unsigned int pad = 0; pad < 2; ++pad) {
+            if (in.player[pad].coin && !lastCoin_[pad]) ++coins;
+            lastCoin_[pad] = in.player[pad].coin;
+        }
+        for (auto* listener : m_interfaces) {
+            if (coins)
+                if (auto* sys = dynamic_cast<Iop::Namco::CSys246*>(listener))
+                    for (int c = 0; c < coins; ++c) sys->InsertCoin(0);
+            for (unsigned int pad = 0; pad < 2; ++pad) {
+                const auto& p = in.player[pad];
+                auto set = [&](Button b, bool on) { listener->SetButtonState(pad, b, on, ram); };
+                set(PS2::CControllerInfo::DPAD_UP, p.up);
+                set(PS2::CControllerInfo::DPAD_DOWN, p.down);
+                set(PS2::CControllerInfo::DPAD_LEFT, p.left);
+                set(PS2::CControllerInfo::DPAD_RIGHT, p.right);
+                set(PS2::CControllerInfo::START, p.start);
+                // JVS push buttons 1-4 (Play!'s default JVS bits: CROSS, CIRCLE, TRIANGLE, SQUARE).
+                set(PS2::CControllerInfo::CROSS, p.button[0]);
+                set(PS2::CControllerInfo::CIRCLE, p.button[1]);
+                set(PS2::CControllerInfo::TRIANGLE, p.button[2]);
+                set(PS2::CControllerInfo::SQUARE, p.button[3]);
+                // JVS service switch (SELECT) for the cabinet's service button, player 1 only.
+                set(PS2::CControllerInfo::SELECT, pad == 0 && in.service);
+            }
+        }
+    }
+
+private:
+    std::mutex m_;
+    emu::CabinetInput in_{};
+    bool lastCoin_[2] = {false, false};
+};
+
+// ---- the machine ----
+class Sys256Machine : public emu::Machine {
+public:
+    explicit Sys256Machine(const CoreConfig& cfg) : cfg_(cfg) {
+        frame_.assign(static_cast<size_t>(cfg.width) * cfg.height, 0xff000000u);
+        vm_.Initialize();
+        auto& config = CAppConfig::GetInstance();
+        config.SetPreferencePath(PREF_PS2_ARCADEROMS_DIRECTORY, cfg.romDir);
+        config.SetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE, false);  // Zen1 paces the frames
+        vm_.ReloadFrameRateLimit();
+        vm_.CreateGSHandler([this] {
+            gs_ = new HeadlessGs(cfg_.width, cfg_.height);
+            return gs_;
+        });
+        vm_.CreatePadHandler([this] {
+            pad_ = new CabinetPad();
+            return pad_;
+        });
+        vm_.CreateSoundHandler([this] {
+            sound_ = new SoundSink();
+            return sound_;
+        });
+        frameConn_ = vm_.OnNewFrame.Connect([this] { onVblank(); });
+        try {
+            boot();
+        } catch (...) {
+            stopping_ = true;
+            vm_.Pause();
+            frameConn_.reset();
+            vm_.Destroy();
+            throw;
+        }
+    }
+
+    ~Sys256Machine() override {
+        {
+            std::lock_guard<std::mutex> lk(gate_);
+            stopping_ = true;
+        }
+        gateCv_.notify_all();
+        vm_.Pause();
+        frameConn_.reset();
+        vm_.Destroy();
+    }
+
+    emu::VideoInfo video() const override {
+        emu::VideoInfo v;
+        v.width = cfg_.width;
+        v.height = cfg_.height;
+        v.aspect = 4.0 / 3.0;
+        v.refreshHz = 59.94;
+        return v;
+    }
+    int audioSampleRate() const override { return 44100; }
+
+    void reset() override {
+        {
+            std::lock_guard<std::mutex> lk(gate_);
+            stopping_ = true;
+        }
+        gateCv_.notify_all();
+        vm_.Pause();
+        {
+            std::lock_guard<std::mutex> lk(gate_);
+            stopping_ = false;
+            allowed_ = done_;
+        }
+        boot();
+    }
+
+    void setInput(const emu::CabinetInput& in) override {
+        if (pad_) pad_->set(in);
+    }
+
+    void runFrame() override {
+        std::unique_lock<std::mutex> lk(gate_);
+        allowed_ = std::min(allowed_ + 1, done_ + 2);  // never let a backlog build up
+        gateCv_.notify_all();
+        // Wait for the core to reach the next vertical blank (a slow frame, such
+        // as a loading pause, shows the previous picture instead of stalling Zen1).
+        gateCv_.wait_for(lk, std::chrono::milliseconds(200), [this] { return done_ >= allowed_ || stopping_; });
+        lk.unlock();
+        if (gs_) gs_->copyTo(frame_);
+    }
+
+    const std::uint32_t* frame() const override { return frame_.data(); }
+
+    void takeAudio(std::vector<std::int16_t>& out) override {
+        if (sound_) sound_->take(out);
+    }
+
+private:
+    void boot() {
+        vm_.Pause();
+        vm_.Reset(PS2::EE_EXT_RAM_SIZE, PS2::IOP_EXT_RAM_SIZE);
+        ARCADE_MACHINE_DEF def;
+        def.id = cfg_.set;
+        def.name = cfg_.title;
+        def.driver = ARCADE_MACHINE_DEF::DRIVER::NAMCO_SYSTEM_246;
+        def.dongleFileName = cfg_.dongleFile;
+        def.cdvdFileName = cfg_.cdvdFile;
+        def.eeFreqScaleNumerator = static_cast<uint32>(cfg_.eeScaleNum);
+        def.eeFreqScaleDenominator = static_cast<uint32>(cfg_.eeScaleDen);
+        def.boot = cfg_.boot;
+        CNamcoSys246Driver driver;
+        driver.PrepareEnvironment(&vm_, def);
+        driver.Launch(&vm_, def);
+        vm_.Resume();
+    }
+
+    // Core thread, at every vertical blank.
+    void onVblank() {
+        std::unique_lock<std::mutex> lk(gate_);
+        ++done_;
+        gateCv_.notify_all();
+        gateCv_.wait(lk, [this] { return allowed_ > done_ || stopping_; });
+    }
+
+    CoreConfig cfg_;
+    CPS2VM vm_;
+    HeadlessGs* gs_ = nullptr;     // owned by the VM
+    CabinetPad* pad_ = nullptr;    // owned by the VM
+    SoundSink* sound_ = nullptr;   // owned by the VM
+    CPS2VM::NewFrameEvent::Connection frameConn_;
+    std::vector<std::uint32_t> frame_;
+    std::mutex gate_;
+    std::condition_variable gateCv_;
+    long allowed_ = 0, done_ = 0;
+    bool stopping_ = false;
+};
+
+}  // namespace
+
+std::unique_ptr<emu::Machine> createCore(const CoreConfig& cfg, std::string* error) {
+    try {
+        if (g_settingsDir.empty()) {
+            g_settingsDir = cfg.settingsDir;
+            std::error_code ec;
+            std::filesystem::create_directories(GetBasePathForZen1(), ec);
+        }
+        return std::make_unique<Sys256Machine>(cfg);
+    } catch (const std::exception& e) {
+        if (error) *error = std::string("System 256 core: ") + e.what();
+    } catch (...) {
+        if (error) *error = "System 256 core: unknown error";
+    }
+    return nullptr;
+}
+
+}  // namespace zen1::sys256
