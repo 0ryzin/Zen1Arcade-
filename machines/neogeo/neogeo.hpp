@@ -15,6 +15,7 @@
 #include "zen1/emu/games.hpp"
 #include "zen1/emu/machine.hpp"
 #include "zen1/emu/roms.hpp"
+#include "neogeo_prot.hpp"
 
 #include <array>
 #include <cstdint>
@@ -43,7 +44,7 @@ private:
 
 class NeoGeoMachine final : public emu::Machine {
 public:
-    NeoGeoMachine(const emu::GameInfo& info, emu::RegionMap regions);
+    NeoGeoMachine(const emu::GameInfo& info, emu::RegionMap regions, const std::string& protection = {});
     ~NeoGeoMachine() override;
 
     emu::VideoInfo video() const override;
@@ -71,6 +72,7 @@ public:
     void renderLine(int line);
     std::vector<std::uint16_t>& vram() { return vram_; }
     int ipl() const;
+    int watchdogResets() const { return watchdogResets_; }
 
 private:
     struct Cpu68k;
@@ -80,6 +82,7 @@ private:
     void systemLatch(int bit, bool value);
     void writePalette(int index, std::uint16_t v);
     void updateIpl();
+    void resetDevices();
     void soundCommand(std::uint8_t v);
     void updateNmi();
     void runZ80Until(double cycle);
@@ -88,6 +91,7 @@ private:
     std::int64_t clock() const;
 
     emu::GameInfo info_;
+    Protection prot_;
     emu::RegionMap regions_;
     const std::vector<std::uint8_t>* prog_ = nullptr;
     const std::vector<std::uint8_t>* bios_ = nullptr;
@@ -135,6 +139,9 @@ private:
     bool latchPending_ = false, nmiEnabled_ = false, nmiLine_ = false;
     double z80Cycle_ = 0, sampleAcc_ = 0;
     std::vector<std::int16_t> audio_;
+
+    std::int64_t watchdogKick_ = 0;
+    int watchdogResets_ = 0;
 
     Upd4990a rtc_;
     double seconds_ = 0;  // emulated time, for the calendar pulse

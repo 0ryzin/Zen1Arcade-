@@ -1326,6 +1326,36 @@
     };
     v.push_back(std::move(g));
 }
+{   // Metal Slug 3 (NGM-2560)
+    Def g;
+    g.info.set = "mslug3"; g.info.parent = "neogeo"; g.info.title = "Metal Slug 3";
+    g.info.year = "2000"; g.info.manufacturer = "SNK"; g.info.rotation = 0;
+    g.info.buttonNames = {"Shoot", "Jump", "Grenade"};
+    g.protection = "sma_mslug3";
+    g.regionSizes = {{"maincpu", 0x900000}, {"zoomy", 0x20000}, {"fixed", 0x80000}, {"fixedbios", 0x20000}, {"audiobios", 0x20000}, {"audiocpu", 0x90000}, {"adpcma", 0x1000000}, {"sprites", 0x4000000}};
+    g.roms = {
+        {"maincpu", "green.neo-sma", 0x9cd55736, 0x0c0000, 0x040000, RomLoad::WordSwap16},
+        {"maincpu", "256-pg1.p1", 0xb07edfd5, 0x100000, 0x400000, RomLoad::WordSwap16},
+        {"maincpu", "256-pg2.p2", 0x6097c26b, 0x500000, 0x400000, RomLoad::WordSwap16},
+        {"zoomy", "000-lo.lo", 0x5a86cff2, 0x00000, 0x20000, RomLoad::Plain},
+        {"fixedbios", "sfix.sfix", 0xc2ea0cfd, 0x000000, 0x20000, RomLoad::Plain},
+        {"audiobios", "sm1.sm1", 0x94416d67, 0x00000, 0x20000, RomLoad::Plain},
+        {"audiocpu", "256-m1.m1", 0xeaeec116, 0x00000, 0x80000, RomLoad::Plain},
+        {"adpcma", "256-v1.v1", 0xf2690241, 0x000000, 0x400000, RomLoad::Plain},
+        {"adpcma", "256-v2.v2", 0x7e2a10bd, 0x400000, 0x400000, RomLoad::Plain},
+        {"adpcma", "256-v3.v3", 0x0eaec17c, 0x800000, 0x400000, RomLoad::Plain},
+        {"adpcma", "256-v4.v4", 0x9b4b22d4, 0xc00000, 0x400000, RomLoad::Plain},
+        {"sprites", "256-c1.c1", 0x5a79c34e, 0x0000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c2.c2", 0x944c362c, 0x0000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c3.c3", 0x6e69d36f, 0x1000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c4.c4", 0xb755b4eb, 0x1000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c5.c5", 0x7aacab47, 0x2000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c6.c6", 0xc698fd5d, 0x2000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c7.c7", 0xcfceddd2, 0x3000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c8.c8", 0x4d9be34c, 0x3000001, 0x800000, RomLoad::Byte16},
+    };
+    v.push_back(std::move(g));
+}
 {   // Magician Lord (NGM-005)
     Def g;
     g.info.set = "maglord"; g.info.parent = "neogeo"; g.info.title = "Magician Lord";

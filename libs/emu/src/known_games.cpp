@@ -58,10 +58,17 @@ const std::vector<KnownGame>& knownGames() {
          "TMS34010 graphics CPU and the DCS (ADSP-2105) sound board"},
         {"kinst", "Killer Instinct", "1994", "Rare / Nintendo", "Midway Killer Instinct", 2, "8-way", 6, "",
          "MIPS R4600 CPU, 3dfx Voodoo graphics and a hard-disk image (CHD)"},
+        {"superdbz", "Super Dragon Ball Z (DB1 Ver. B)", "2005", "Banpresto / Spike", "Namco System 256", 2, "8-way", 0,
+         "sys256",
+         "Namco System 256 is PlayStation 2 hardware (Emotion Engine, I/O processor, vector units, Graphics "
+         "Synthesizer, SPU2) with a DVD drive and a security dongle; none of it is emulated yet. The set also needs "
+         "sys256.zip (BIOS) and the DVD image superdbz/db1.chd (see docs/SYSTEM256.md)"},
         {"mt_srage", "Streets of Rage (Mega-Tech)", "1991", "Sega", "Sega Mega-Tech", 2, "8-way", 3, "megatech",
          "Mega Drive hardware (Streets of Rage was a console game; Mega-Tech is its arcade release)"},
         {"qsound", "QSound DSP ROM", "1992", "Capcom", "Capcom CPS-2", 0, "", 0, "",
          "QSound sound chip ROM used by CPS-2 games, not a game"},
+        {"sys256", "Namco System 256 BIOS", "2004", "Namco", "Namco System 256", 0, "", 0, "",
+         "BIOS file for Namco System 256 games, not a game"},
         {"neogeo", "Neo Geo BIOS", "1990", "SNK", "SNK Neo Geo MVS", 0, "", 0, "",
          "BIOS file for Neo Geo games, not a game"},
     };

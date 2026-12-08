@@ -2,6 +2,7 @@
 // Neo Geo machine tests with a hand-written 68000 "BIOS", a hand-written
 // Z80 sound program and synthetic graphics. No SNK data is used.
 #include <cstdio>
+#include <cstdlib>
 #include "neogeo.hpp"
 #include "zen1/emu/games.hpp"
 #include "zen1_test.hpp"
@@ -37,10 +38,11 @@ emu::RegionMap regions() {
     put32(b, 0x6c, 0x00c00700);  // level 3: cold boot
     // 0x400: MOVE.W #$2000,SR ; BRA.S *
     put16(b, 0x400, 0x46fc); put16(b, 0x402, 0x2000); put16(b, 0x404, 0x60fe);
-    // 0x500: ADDQ.W #1,$10F000 ; MOVE.W #4,$3C000C ; RTE
+    // 0x500: ADDQ.W #1,$10F000 ; MOVE.W #4,$3C000C ; MOVE.B D0,$300001 (watchdog) ; RTE
     put16(b, 0x500, 0x5279); put32(b, 0x502, 0x0010f000);
     put16(b, 0x506, 0x33fc); put16(b, 0x508, 0x0004); put32(b, 0x50a, 0x003c000c);
-    put16(b, 0x50e, 0x4e73);
+    put16(b, 0x50e, 0x13c0); put32(b, 0x510, 0x00300001);
+    put16(b, 0x514, 0x4e73);
     // 0x600: ADDQ.W #1,$10F002 ; MOVE.W #2,$3C000C ; RTE
     put16(b, 0x600, 0x5279); put32(b, 0x602, 0x0010f002);
     put16(b, 0x606, 0x33fc); put16(b, 0x608, 0x0002); put32(b, 0x60a, 0x003c000c);
@@ -122,13 +124,87 @@ TEST("Neo Geo: a sprite and the fix layer are drawn with the right palette colou
     CHECK_EQ(f[(4 * 8 - 16) * 320 + 3 * 8], 0x00ff00u);
 }
 
+TEST("Neo Geo: the watchdog restarts a program that stops kicking it, and keeps memory") {
+    // A program that kicks the watchdog every frame (the VBLANK handler) runs on.
+    {
+        emu::GameInfo info;
+        neogeo::NeoGeoMachine m(info, regions());
+        for (int f = 0; f < 120; ++f) m.runFrame();
+        CHECK_EQ(m.watchdogResets(), 0);
+        CHECK_EQ(m.read16(0x10f000), 120);
+    }
+    // The same program with interrupts masked never kicks it: reset after
+    // 3,244,030 master cycles (about 8 frames), again and again; work RAM
+    // survives the reset (Metal Slug 3's protection depends on that).
+    auto r = regions();
+    put16(r["bios"], 0x400, 0x46fc); put16(r["bios"], 0x402, 0x2700);  // MOVE.W #$2700,SR ; BRA.S *
+    emu::GameInfo info;
+    neogeo::NeoGeoMachine m(info, std::move(r));
+    m.write16(0x100100, 0x1234);
+    for (int f = 0; f < 7; ++f) m.runFrame();
+    CHECK_EQ(m.watchdogResets(), 0);
+    for (int f = 0; f < 3; ++f) m.runFrame();
+    CHECK_EQ(m.watchdogResets(), 1);
+    for (int f = 0; f < 50; ++f) m.runFrame();
+    CHECK(m.watchdogResets() >= 6 && m.watchdogResets() <= 8);  // 60 frames / ~8.2 frames per timeout
+    CHECK_EQ(m.read16(0x100100), 0x1234);
+}
+
+TEST("Neo Geo SMA (Metal Slug 3): bank numbers are unscrambled, protection read and fix banking are set") {
+    const auto p = neogeo::Protection::forId("sma_mslug3");
+    CHECK(p.sma());
+    CHECK_EQ(p.bankSelect, 0x2fffe4u);
+    CHECK_EQ(p.protRead, 0x2fe446u);
+    CHECK(p.fixBank == neogeo::FixBankType::Garou);
+    // Selector bits 14,12,15,6,3,9 (low to high) form the index into MAME's offset table.
+    CHECK_EQ(p.bankBase(0x0000), 0x100000u);
+    CHECK_EQ(p.bankBase(1u << 14), 0x120000u);           // index 1
+    CHECK_EQ(p.bankBase(1u << 12), 0x140000u);           // index 2
+    CHECK_EQ(p.bankBase((1u << 9) | (1u << 6)), 0x500000u);    // index 40 (bits 5 and 3): offset 0x400000
+    CHECK(neogeo::Protection::forId("").id.empty());
+    bool threw = false;
+    try { (void)neogeo::Protection::forId("nonsense"); } catch (...) { threw = true; }
+    CHECK(threw);
+}
+
+TEST("Neo Geo CMC: the fix layer is unscrambled from the end of the sprite ROMs") {
+    std::vector<std::uint8_t> spr(0x100000);
+    for (size_t i = 0; i < spr.size(); ++i) spr[i] = static_cast<std::uint8_t>(i * 7 + (i >> 8));
+    std::vector<std::uint8_t> fix(0x20000);
+    neogeo::cmcSfixExtract(spr, fix);
+    const size_t base = spr.size() - fix.size();
+    for (size_t i : {size_t{0}, size_t{1}, size_t{7}, size_t{8}, size_t{0x10}, size_t{0x1f}, size_t{0x12345}}) {
+        const size_t src = (i & ~size_t{0x1f}) + ((i & 7) << 2) + ((~i & 8) >> 2) + ((i & 0x10) >> 4);
+        CHECK_EQ(fix[i], spr[base + src]);
+    }
+    // Every source byte of a 32-byte tile is used exactly once.
+    std::vector<int> used(32, 0);
+    for (size_t i = 0; i < 32; ++i) ++used[(i & 7) << 2 | ((~i & 8) >> 2) | ((i & 0x10) >> 4)];
+    for (int u : used) CHECK_EQ(u, 1);
+}
+
+TEST("Neo Geo CMC42: graphics decryption is a permutation plus XOR (decrypting twice differs, sizes kept)") {
+    std::vector<std::uint8_t> a(0x40000, 0);
+    neogeo::cmc42GfxDecrypt(a, 0xad);
+    CHECK_EQ(a.size(), static_cast<size_t>(0x40000));
+    size_t nz = 0;
+    for (auto v : a) nz += v != 0;
+    CHECK(nz > a.size() / 2);  // the XOR stream turns zeros into data
+}
+
 TEST("Neo Geo: 120+ standard MVS games listed, needing neogeo.zip") {
     const auto* g = emu::findGame("mslug");
     CHECK(g != nullptr);
     CHECK_EQ(g->bios, std::string("neogeo"));
     CHECK_EQ(g->buttonNames.size(), static_cast<size_t>(3));
     CHECK(emu::findGame("kof97") != nullptr);
-    CHECK(emu::findGame("garou") == nullptr);  // encrypted: not supported yet
+    CHECK(emu::findGame("garou") == nullptr);  // encrypted, untested: not listed
+    CHECK(emu::findGame("mslug3a") == nullptr);  // other SMA key, untested: not listed
+    const auto* ms3 = emu::findGame("mslug3");    // SMA + CMC42, tested with the real set
+    CHECK(ms3 != nullptr);
+    CHECK_EQ(ms3->buttonNames.size(), static_cast<size_t>(3));
+    // Super Dragon Ball Z is recognised, with the hardware it needs, but not runnable.
+    CHECK(emu::findGame("superdbz") == nullptr);
     int n = 0;
     for (const auto& x : emu::supportedGames()) n += x.system == "SNK Neo Geo MVS";
     CHECK(n >= 120);
@@ -161,4 +237,51 @@ TEST("Neo Geo: the YM2610 timer interrupt is a level, one handler run per timer 
     // 30 frames is about 0.5 s: timer A with its longest period ticks 27 times
     // (a handler that ran twice per tick, the bug, counted 54).
     CHECK(ticks >= 24 && ticks <= 30);
+}
+
+TEST("Neo Geo (real ROM set, optional): Metal Slug 3 passes its watchdog check, attracts, and plays") {
+    // ZEN1_NEOGEO_ROMS: a folder with mslug3.zip and neogeo.zip.
+    const char* dir = std::getenv("ZEN1_NEOGEO_ROMS");
+    if (!dir) return;
+    std::string err;
+    auto mp = emu::createMachine("mslug3", dir, &err);
+    CHECK(mp != nullptr);
+    if (!mp) return;
+    auto* m = dynamic_cast<neogeo::NeoGeoMachine*>(mp.get());
+    auto lit = [&] {
+        int n = 0;
+        for (int i = 0; i < 320 * 224; ++i) n += (m->frame()[i] & 0xffffff) != 0;
+        return n;
+    };
+    int f = 0;
+    auto run = [&](int until, auto input) {
+        while (f < until) {
+            emu::CabinetInput in{};
+            input(in.player[0], f);
+            m->setInput(in);
+            m->runFrame();
+            ++f;
+        }
+    };
+    run(1000, [](emu::PlayerInput&, int) {});
+    CHECK_EQ(m->watchdogResets(), 1);             // the protection loop is cut short, as on a real board
+    CHECK_EQ(m->read16(0xd00100), 0);             // so the "copied board" flag stays clear
+    CHECK(lit() > 30000);                          // attract mode, not the black warning screen
+    run(1300, [](emu::PlayerInput& p, int fr) {
+        p.coin = fr >= 1000 && fr < 1006;
+        p.start = fr >= 1100 && fr < 1106;
+    });
+    run(2600, [](emu::PlayerInput& p, int fr) {
+        p.button[0] = fr < 1600 ? (fr % 40) < 4 : (fr % 6) < 3;  // pick Marco, then shoot
+        p.right = fr >= 1700;
+    });
+    CHECK(lit() > 50000);                           // in the mission
+    std::vector<std::int16_t> a;
+    m->takeAudio(a);
+    run(2700, [](emu::PlayerInput& p, int fr) { p.button[0] = (fr % 6) < 3; p.right = true; });
+    a.clear();
+    m->takeAudio(a);
+    double sq = 0;
+    for (auto s : a) sq += double(s) * s;
+    CHECK(!a.empty() && sq / static_cast<double>(a.size()) > 100.0 * 100.0);  // gunfire and music
 }

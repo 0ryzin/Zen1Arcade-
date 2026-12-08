@@ -13,6 +13,13 @@ import sys
 
 # set -> (where it was tested, notes). Empty: no real ROM set has been run.
 TESTED = {
+    "mslug3": ("Partly: scripted headless run",
+               "Experimental. The real MVS set (mslug3, revision 2000.4.1, green SMA; every file CRC-checked against "
+               "MAME) with neogeo.zip boots, passes the game's watchdog copy check, runs the title and attract mode, "
+               "takes a coin and Start, shows Soldier Select and plays Mission 1: shooting, jumping, grenades, enemies, "
+               "explosions, a weapon pickup, deaths, continues and game over. 15 minutes of scripted play without a "
+               "crash, with sound throughout. Driven by a script, not played by a person; bosses and later missions "
+               "not reached; not tried on the Steam Deck or the cabinet. See docs/NEOGEO_PROTECTION.md."),
     "ssf2": ("Partly: scripted headless run",
              "Experimental. The real merged ROM set (every file CRC-checked; identified as ssf2, World 931005) boots, "
              "runs the attract mode, takes a coin and Start, shows the character select, the VS screen and fights; "

@@ -22,6 +22,9 @@ constexpr double kYmClock = kMasterClock / 3;      // 8 MHz
 constexpr int kHTotal = 384, kVTotal = 264;
 constexpr int kVBlankStart = 240, kVisibleTop = 16, kAutoAnimLine = 256;
 constexpr int kCpuPerPixel = 2;                    // 68000 at 12 MHz
+// Watchdog timeout: 3,244,030 cycles of the 24 MHz master clock (MAME, from
+// cgfm's measurements), about 0.135 s; in 68000 cycles at 12 MHz.
+constexpr std::int64_t kWatchdogCycles = 3244030 / 2;
 constexpr int kCpuPerLine = kHTotal * kCpuPerPixel;
 constexpr int kVblankIrqPixel = (56 + 2) / 4;      // 14 pixels into line 240
 constexpr int kReloadPixel = 1146 / 4;             // display counter reload point
@@ -127,8 +130,10 @@ struct NeoGeoMachine::Ym : ymfm::ymfm_interface {
 
 // ------------------------------------------------------------------ machine
 
-NeoGeoMachine::NeoGeoMachine(const emu::GameInfo& info, emu::RegionMap regions)
-    : info_(info), regions_(std::move(regions)) {
+NeoGeoMachine::NeoGeoMachine(const emu::GameInfo& info, emu::RegionMap regions, const std::string& protection)
+    : info_(info), prot_(Protection::forId(protection)), regions_(std::move(regions)) {
+    // Protected cartridges: decrypt program, sprites and fix layer before anything uses them.
+    if (!prot_.id.empty()) prot_.decrypt(regions_["maincpu"], regions_["sprites"], regions_["fixed"]);
     prog_ = &regions_["maincpu"];
     bios_ = &regions_["bios"];
     fixCart_ = &regions_["fixed"];
@@ -195,6 +200,14 @@ void NeoGeoMachine::reset() {
     palette_.fill(0);
     pens_.fill(0);
     bankBase_ = prog_->size() > 0x100000 ? 0x100000 : 0;
+    irqCold_ = true;  // the MVS starts with a pending IRQ3
+    resetDevices();
+}
+
+// What the watchdog (and the reset line) restarts: the CPUs, the sound chip,
+// the LSPC and the system latch. Memory keeps its contents, as in MAME's soft
+// reset; the cold-boot IRQ3 is not raised again.
+void NeoGeoMachine::resetDevices() {
     vramAddr_ = vramModulo_ = vramRead_ = 0;
     animSpeed_ = animCounter_ = animFrame_ = 0;
     animDisabled_ = false;
@@ -202,7 +215,6 @@ void NeoGeoMachine::reset() {
     displayCounter_ = 0;
     timerAt_ = -1;
     irqVblank_ = irqRaster_ = false;
-    irqCold_ = true;  // the MVS starts with a pending IRQ3
     shadow_ = cartVectors_ = cartAudio_ = sramUnlocked_ = false;
     paletteBank_ = 0;
     line_ = 0;
@@ -229,6 +241,7 @@ void NeoGeoMachine::reset() {
 
     cpu_->reset();
     frameStart_ = cpu_->getClock();
+    watchdogKick_ = cpu_->getClock();
     updateIpl();
 }
 
@@ -271,7 +284,10 @@ std::uint16_t NeoGeoMachine::read16(std::uint32_t a) {
     if (a < 0x80) return cartVectors_ ? word(*prog_, a) : word(*bios_, a);
     if (a < 0x100000) return word(*prog_, a);
     if (a < 0x200000) return static_cast<std::uint16_t>(ram_[a & 0xffff] << 8 | ram_[(a & 0xffff) + 1]);
-    if (a < 0x300000) return word(*prog_, bankBase_ + (a & 0xfffff));
+    if (a < 0x300000) {
+        if (prot_.protRead && a == prot_.protRead) return 0x9a37;  // SMA protection check
+        return word(*prog_, bankBase_ + (a & 0xfffff));
+    }
     if (a < 0x320000) {
         if (a & 0x80) return 0xff80;  // TEST: service switch off, JAMMA sense
         return static_cast<std::uint16_t>(p1_ << 8 | 0xff);  // P1 + DIP switches (all off)
@@ -308,6 +324,11 @@ void NeoGeoMachine::write16(std::uint32_t a, std::uint16_t v) {
         ram_[(a & 0xffff) + 1] = static_cast<std::uint8_t>(v);
         return;
     }
+    if (prot_.bankSelect && a == prot_.bankSelect) {  // SMA scrambled bank select
+        const std::uint32_t base = prot_.bankBase(v);
+        if (base + 0x100000 <= prog_->size()) bankBase_ = base;
+        return;
+    }
     if (a >= 0x2ffff0 && a < 0x300000) {  // cartridge bank select
         const std::uint32_t bank = v & 7;
         const std::uint32_t base = (bank + 1) * 0x100000;
@@ -325,11 +346,13 @@ void NeoGeoMachine::write16(std::uint32_t a, std::uint16_t v) {
         }
         return;
     }
-    // 0x300000: watchdog; everything else is ROM or unmapped.
+    if (a >= 0x300000 && a < 0x320000) { watchdogKick_ = clock(); return; }  // word write includes 0x300001
+    // Everything else is ROM or unmapped.
 }
 
 void NeoGeoMachine::write8(std::uint32_t a, std::uint8_t v) {
     a &= 0xffffff;
+    if (a >= 0x300000 && a < 0x320000 && (a & 1)) { watchdogKick_ = clock(); return; }  // watchdog (0x300001, mirrored)
     if (a >= 0x100000 && a < 0x200000) { ram_[a & 0xffff] = v; return; }
     if (a >= 0x320000 && a < 0x340000) {
         if (!(a & 1)) soundCommand(v);
@@ -526,9 +549,25 @@ void NeoGeoMachine::renderLine(int line) {
     const auto& fix = cartAudio_ && !fixCart_->empty() ? *fixCart_ : *fixBios_;
     if (fix.empty()) return;
     const size_t fixMask = fix.size() - 1;
+    // Garou / Metal Slug 3 style fix banking (MAME neogeo_spr.cpp): a line's
+    // bank comes from markers the game writes in VRAM 0x7500/0x7580.
+    const bool banked = &fix == fixCart_ && fix.size() > 0x20000 && prot_.fixBank == FixBankType::Garou;
+    std::array<int, 34> bankOf{};
+    if (banked) {
+        int bank = 0, k = 0, r = 0;
+        while (r < 32) {
+            if (vram_[0x7500 + static_cast<size_t>(k)] == 0x0200 && (vram_[0x7580 + static_cast<size_t>(k)] & 0xff00) == 0xff00) {
+                bank = vram_[0x7580 + static_cast<size_t>(k)] & 3;
+                bankOf[static_cast<size_t>(r++)] = bank;
+            }
+            bankOf[static_cast<size_t>(r++)] = bank;
+            k += 2;
+        }
+    }
     for (int col = 0; col < 40; ++col) {
         const std::uint16_t t = vram_[0x7000 | static_cast<size_t>(col * 0x20 + (line >> 3))];
-        const int code = t & 0x0fff;
+        int code = t & 0x0fff;
+        if (banked) code += 0x1000 * (bankOf[static_cast<size_t>(((line >> 3) - 2) & 31)] ^ 3);
         const std::uint32_t* cp = &pens[(t >> 12) << 4];
         const size_t base = static_cast<size_t>((code << 5) | (line & 7));
         static const int kOffs[4] = {0x10, 0x18, 0x00, 0x08};
@@ -594,7 +633,7 @@ void NeoGeoMachine::z80Out(std::uint16_t port, std::uint8_t v) {
         updateNmi();
     } else if (lo == 0x0c) {
         soundReply_ = v;
-    }
+        }
 }
 
 void NeoGeoMachine::soundCommand(std::uint8_t v) {
@@ -691,6 +730,15 @@ void NeoGeoMachine::runFrame() {
             }
         }
         runZ80Until(static_cast<double>(lineEnd - frameStart_) * z80PerCpu);
+        // Watchdog: a program that stops kicking it is restarted. Later SNK
+        // games (Metal Slug 3, KOF99...) rely on it as copy protection.
+        if (clock() - watchdogKick_ > kWatchdogCycles) {
+            const std::int64_t keep = frameStart_;
+            resetDevices();
+            frameStart_ = keep;
+            z80Cycle_ = static_cast<double>(lineEnd - frameStart_) * z80PerCpu;  // the Z80 restarts from here
+            ++watchdogResets_;
+        }
         sampleAcc_ += samplesPerLine;
         const int n = static_cast<int>(sampleAcc_);
         sampleAcc_ -= n;
@@ -720,6 +768,7 @@ using emu::RomLoad;
 
 struct Def {
     emu::GameInfo info;
+    std::string protection;  // see neogeo_prot.hpp; empty for a plain cartridge
     std::vector<std::pair<std::string, std::uint32_t>> regionSizes;
     std::vector<emu::RomFile> roms;
 };
@@ -813,7 +862,7 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
         }
         auto& b = loaded.regions["bios"];
         b.resize(bios.length);
-        return std::make_unique<NeoGeoMachine>(g->info, std::move(loaded.regions));
+        return std::make_unique<NeoGeoMachine>(g->info, std::move(loaded.regions), g->protection);
     }
     if (error) *error = "No Neo Geo MVS BIOS found: put neogeo.zip (current MAME version) in the Games or BIOS folder";
     return nullptr;
