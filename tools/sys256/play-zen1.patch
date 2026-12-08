@@ -1,0 +1,41 @@
+diff --git a/Source/discimages/ChdCdImageStream.cpp b/Source/discimages/ChdCdImageStream.cpp
+index 4e1e07f..753fa92 100644
+--- a/Source/discimages/ChdCdImageStream.cpp
++++ b/Source/discimages/ChdCdImageStream.cpp
+@@ -124,6 +124,13 @@ void CChdCdImageStream::ReadMetadata()
+ 		assert(m_unitSize == 2048);
+ 		m_dataType = DATA_TYPE_DVD;
+ 	}
++	else if(chd_get_metadata(m_chd, HARD_DISK_METADATA_TAG, 0, &metadata, sizeof(metadata), &outlen, nullptr, nullptr) == CHDERR_NONE)
++	{
++		//Zen1: MAME's System 246/256 DVD images are often stored in the hard-disk
++		//format (GDDD metadata, 512-byte units); the data is the plain 2048-byte
++		//sector DVD image, so read it as a DVD.
++		m_dataType = DATA_TYPE_DVD;
++	}
+ 	else
+ 	{
+ 		//No interesting metadata found, assuming MODE1 CD
+diff --git a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
+index 7eb9460..af062ed 100644
+--- a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
++++ b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
+@@ -976,10 +976,14 @@ void CGSH_OpenGL::SetupFramebuffer(uint64 frameReg, uint64 zbufReg, uint64 sciss
+ 	auto scissor = make_convertible<SCISSOR>(scissorReg);
+ 	auto test = make_convertible<TEST>(testReg);
+ 
+-	bool r = (frame.nMask & 0x000000FF) == 0;
+-	bool g = (frame.nMask & 0x0000FF00) == 0;
+-	bool b = (frame.nMask & 0x00FF0000) == 0;
+-	bool a = (frame.nMask & 0xFF000000) == 0;
++	//Zen1: a channel is left out only when all its bits are masked. Games mask
++	//single low bits (Super Dragon Ball Z draws with FBMSK = 0x00000001); the
++	//per-bit preservation is not emulated, but dropping the whole channel
++	//removed red from every frame.
++	bool r = (frame.nMask & 0x000000FF) != 0x000000FF;
++	bool g = (frame.nMask & 0x0000FF00) != 0x0000FF00;
++	bool b = (frame.nMask & 0x00FF0000) != 0x00FF0000;
++	bool a = (frame.nMask & 0xFF000000) != 0xFF000000;
+ 
+ 	//Don't write to alpha in PSMCT24
+ 	if(frame.nPsm == PSMCT24)

@@ -348,7 +348,7 @@ jobs:
           $E --scan | python3 -c "
           import json,sys; d=json.load(sys.stdin); print(d['collections'])
           g={x['set']:x for x in d['games'] if x['status']!='missing'}
-          assert d['collections']==['Arcade Classics'], d['collections']
+          assert d['collections']==['Arcade Classics', 'Consoles'], d['collections']  # the console test ROMs folder is one too
           assert g['dkong']['collection']=='Arcade Classics' and g['dkong']['status']=='ready'
           assert g['1942']['collection']=='Arcade Classics' and g['1942']['zip'].endswith('Nineteen Forty-Two.zip')
           assert g['pacman']['collection']=='' and g['sf2']['collection']==''"

@@ -1,6 +1,7 @@
 # Namco System 256 (Super Dragon Ball Z): research and plan
 
-Status: **not emulated**. Zen1 recognises the set and lists it as unsupported with the reason.
+Status: **not in Zen1 yet; reaches gameplay in a probe built on Play!'s core.** The Zen1 library lists the
+set as unsupported with the reason until the machine module exists.
 
 ## The hardware
 
@@ -36,6 +37,40 @@ None of this exists in Zen1: there is no MIPS CPU, vector unit, GS or SPU2 code.
 
 The set is complete and consistent. Nothing has been modified or committed.
 
+## What the probe shows (8 December 2026)
+
+`tools/sys256/` holds a small program that boots the game with Play!'s core (commit `c15873b`) the way Play!'s
+System 246/256 driver does: the dongle as `ac0:`/`mc0:`, the DVD from the CHD, boot `ac0:DBALOAD`, the EE
+clock at 4/3 (from Play!'s `superdbz.arcadedef`). It renders with Play!'s OpenGL GS on an offscreen EGL
+surface (Mesa's software GL works), saves frames, and takes scripted JVS input (coin = service, START, buttons).
+Build: `tools/sys256/build-probe.sh WORKDIR`.
+
+With the user's files (dongle, `db1.chd`), run headless on a 2-core cloud machine:
+
+| Milestone | Result |
+| --- | --- |
+| Set, BIOS, dongle, DVD recognised | yes (Play! uses its own high-level BIOS; `sys256.zip` is not needed by it) |
+| EE / IOP execute, DMA, GS | yes: the game's own program runs from the DVD |
+| Security dongle | yes: read from the zip as Play! does |
+| DVD image | yes, after a fix: the MAME CHD is in the hard-disk format (`GDDD`), which Play! rejected |
+| Graphics | yes, after a fix: the game draws with `FBMSK = 0x00000001` and Play! dropped the whole red channel |
+| Boot sequence | Japan-only notice, Sofdec/ADX logos, Banpresto logo, intro movie, title screen |
+| Attract mode | 3D demo fights (Freeza vs Gohan on Namek), ranking tables |
+| Coin and start | credits counted, game started |
+| Gameplay | World Map, "Next stage: Android No.16", stage intro, Round 1 Goku vs Android 16: hits, combos, damage, knockdowns, timer |
+| Sound | not checked (the probe has no sound output) |
+| Speed | below full speed with software GL on 2 cores (about 20-60 frames a second); a real GPU is needed |
+
+Driven by a script, not by a person. Screenshots are not committed (game content).
+
+### Changes made to Play! (`tools/sys256/play-zen1.patch`)
+
+1. `ChdCdImageStream.cpp`: a CHD with hard-disk metadata (`GDDD`) is read as a 2048-byte-sector DVD, so MAME's
+   System 246/256 DVD images load without conversion.
+2. `GSH_OpenGL.cpp`: a colour channel is switched off only when all 8 bits of it are masked in `FBMSK`. Masking
+   single bits is not emulated bit-exactly (the masked bit is overwritten), but whole channels are no longer
+   lost.
+
 ## Realistic plan
 
 Writing a PS2 from scratch is out of proportion. The realistic route is to build Play!'s core
@@ -43,18 +78,14 @@ Writing a PS2 from scratch is out of proportion. The realistic route is to build
 own input, video presentation and audio output, not as an external program. Its BSD 2-Clause licence
 allows this with attribution.
 
-Milestones, each tested on its own:
+Milestones:
 
-1. Hardware definition: the set, the BIOS, the CHD path (done: recognition only).
-2. Core library builds inside Zen1's CMake on Linux and Windows (the JIT recompilers matter for speed on
-   the Steam Deck).
-3. EE and IOP execute; a homebrew test ELF runs.
-4. Memory and DMA; GS renders a test program.
-5. Dongle read and DVD (CHD) loading through Zen1's own file handling.
-6. Boot of Super Dragon Ball Z to its first screen.
-7. SPU2 audio through Zen1's mixer.
-8. Gameplay: character select, fights, rounds; JVS inputs mapped to the cabinet panel.
-9. Performance on the Steam Deck.
-
-Estimated effort: several weeks for a first boot, more for reliable gameplay; Play! itself lists 2x6 support
-as preliminary.
+1. Hardware definition: the set, the BIOS, the CHD path. **Done** (recognition in the library).
+2. Play!'s core builds and runs: EE, IOP, VUs, DMA, GS, dongle, DVD. **Done in the probe.**
+3. Boot to gameplay with correct graphics. **Done in the probe** (two fixes above).
+4. Machine module in Zen1: Play!'s core as a pinned submodule built by Zen1's CMake (Linux and Windows),
+   a `sys256` machine that runs the core, renders the GS on Zen1's own OpenGL context (or reads frames back),
+   maps the cabinet panel to the JVS inputs and coin, and feeds SPU2 audio to Zen1's mixer. **Next.**
+5. Sound checked against the game.
+6. Real play on the Steam Deck: speed (JIT on x86-64), input latency, a person playing full matches.
+7. Status in the library changed from unsupported to experimental, only after 4-6.
