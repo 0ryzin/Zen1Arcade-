@@ -4,6 +4,10 @@
 // NOT SUPPORTED with their real details, and say what hardware is missing.
 // Set names follow MAME. See docs/HARDWARE_RESEARCH.md for the reasoning.
 #include "zen1/emu/known_games.hpp"
+#include "zen1/emu/zip.hpp"
+
+#include <cstdint>
+#include <set>
 
 namespace zen1::emu {
 
@@ -79,6 +83,29 @@ const KnownGame* findKnownGame(const std::string& set) {
     for (const auto& g : knownGames())
         if (g.set == set) return &g;
     return nullptr;
+}
+
+std::string biosSetInZip(const std::filesystem::path& zip) {
+    struct Bios {
+        const char* set;
+        std::set<std::uint32_t> crcs;  // files only that BIOS set has (MAME)
+    };
+    static const std::vector<Bios> list = {
+        // Neo Geo: the shared fix layer, sound driver and zoom table, and the main BIOS chips.
+        {"neogeo", {0xc2ea0cfd, 0x94416d67, 0x5a86cff2, 0x9036d879, 0xc7f2fa45, 0xe72943de, 0x2723a5b5, 0x62f021f4,
+                    0xf0e8f27d, 0xacede59c, 0x91b64be3, 0x03cc9f6a, 0xa7aab458, 0x24858466}},
+        {"qsound", {0xd6cf5ef5}},  // dl-1425.bin, the QSound DSP's ROM
+        {"sys256", {0xb2a8eeb6}},  // r27v1602f.8g, the System 256 boot ROM
+    };
+    emu::ZipArchive z;
+    if (!z.open(zip)) return {};
+    for (const auto& b : list) {
+        size_t hits = 0;
+        for (const auto& e : z.entries()) hits += b.crcs.count(e.crc);
+        // Neo Geo: two of its files (a lone match could be a coincidence); the others are one-file sets.
+        if (hits >= (b.crcs.size() > 1 ? 2u : 1u)) return b.set;
+    }
+    return {};
 }
 
 }  // namespace zen1::emu

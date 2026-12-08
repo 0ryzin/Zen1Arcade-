@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -22,5 +23,11 @@ struct KnownGame {
 
 const std::vector<KnownGame>& knownGames();
 const KnownGame* findKnownGame(const std::string& set);
+
+// The BIOS set a zip holds, recognised by its files' CRCs whatever the zip is
+// called ("Neo Geo.zip" as well as neogeo.zip): "neogeo", "qsound", "sys256",
+// or "" when it holds none of them. Only for zips that are not a game: a
+// non-merged game set also carries BIOS files.
+std::string biosSetInZip(const std::filesystem::path& zip);
 
 }  // namespace zen1::emu

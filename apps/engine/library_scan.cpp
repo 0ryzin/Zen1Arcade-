@@ -238,6 +238,8 @@ std::string scanJson(const fs::path& gamesDir) {
             const std::string set = lower(p.stem().string());
             const auto* k = emu::findKnownGame(set);
             if (k && k->players == 0) continue;  // a BIOS file, not a game
+            // A BIOS archive under another name ("Neo Geo.zip"): recognised by its contents, never a game tile.
+            if (!sevenZip && !k && !emu::biosSetInZip(p).empty()) continue;
             begin();
             o << "\"set\":" << json(set) << ",\"supported\":false,\"status\":"
               << json("unsupported") << ",\"zip\":" << json(p.string())

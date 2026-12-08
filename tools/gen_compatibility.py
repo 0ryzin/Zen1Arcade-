@@ -13,6 +13,12 @@ import sys
 
 # set -> (where it was tested, notes). Empty: no real ROM set has been run.
 TESTED = {
+    "mslug2": ("Partly: scripted headless run",
+               "The real set (mslug2, every file CRC-checked against MAME) with the user's Neo Geo BIOS zip, under "
+               "other file names (Metal Slug 2.zip, Neo Geo.zip): passes the game's watchdog copy check (it showed the "
+               "SNK warning before), attract mode, coins, start, Mission 1, continues, 15 minutes of scripted play "
+               "with sound; an old save with the false warning flag is repaired on load. Not played by a person; "
+               "not tried on the Steam Deck or the cabinet. See docs/NEOGEO_PROTECTION.md."),
     "superdbz": ("Partly: scripted headless run",
                  "Experimental, Linux builds only (Play!'s PS2 core inside Zen1). With the user's dongle zip and "
                  "db1.chd (both checked against MAME): boot, intro, title, attract, coins, start, World Map and full "

@@ -73,6 +73,8 @@ public:
     std::vector<std::uint16_t>& vram() { return vram_; }
     int ipl() const;
     int watchdogResets() const { return watchdogResets_; }
+    // 1 when a save from a build without the watchdog had its false "copied board" flag cleared.
+    int nvFlagsCleared() const { return nvFlagsCleared_; }
 
 private:
     struct Cpu68k;
@@ -142,6 +144,7 @@ private:
 
     std::int64_t watchdogKick_ = 0;
     int watchdogResets_ = 0;
+    int nvFlagsCleared_ = 0;
 
     Upd4990a rtc_;
     double seconds_ = 0;  // emulated time, for the calendar pulse

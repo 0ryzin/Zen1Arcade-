@@ -17,7 +17,7 @@ that revision, and files shared with a parent set are found in any zip in
 | Capcom CPS-2 | 291 | 1 |
 | Namco Pac-Man | 3 | 0 |
 | Namco Galaxian | 5 | 0 |
-| SNK Neo Geo MVS | 123 | 1 |
+| SNK Neo Geo MVS | 123 | 2 |
 | Capcom 1942 | 4 | 0 |
 | Nintendo Donkey Kong | 1 | 1 |
 | Namco System 256 | 1 | 1 |
@@ -541,7 +541,7 @@ Known issues for all games on this hardware: Needs neogeo.zip (any MVS BIOS list
 | Magician Lord (1990) | maglord | ZIP ROM set (needs neogeo.zip) | 2 | 8-way | A, B, C, D | Yes | No |  |
 | Mahjong Kyo Retsuden (1990) | mahretsu | ZIP ROM set (needs neogeo.zip) | 2 | 8-way | A, B, C, D | Yes | No |  |
 | Metal Slug - Super Vehicle-001 (1996) | mslug | ZIP ROM set (needs neogeo.zip) | 2 | 8-way | Shoot, Jump, Grenade | Yes | No |  |
-| Metal Slug 2 - Super Vehicle-001/II (1998) | mslug2 | ZIP ROM set (needs neogeo.zip) | 2 | 8-way | Shoot, Jump, Grenade | Yes | No |  |
+| Metal Slug 2 - Super Vehicle-001/II (1998) | mslug2 | ZIP ROM set (needs neogeo.zip) | 2 | 8-way | Shoot, Jump, Grenade | Yes | Partly: scripted headless run | The real set (mslug2, every file CRC-checked against MAME) with the user's Neo Geo BIOS zip, under other file names (Metal Slug 2.zip, Neo Geo.zip): passes the game's watchdog copy check (it showed the SNK warning before), attract mode, coins, start, Mission 1, continues, 15 minutes of scripted play with sound; an old save with the false warning flag is repaired on load. Not played by a person; not tried on the Steam Deck or the cabinet. See docs/NEOGEO_PROTECTION.md. |
 | Metal Slug 3 (2000) | mslug3 | ZIP ROM set (needs neogeo.zip) | 2 | 8-way | Shoot, Jump, Grenade | Yes | Partly: scripted headless run | Experimental. The real MVS set (mslug3, revision 2000.4.1, green SMA; every file CRC-checked against MAME) with neogeo.zip boots, passes the game's watchdog copy check, runs the title and attract mode, takes a coin and Start, shows Soldier Select and plays Mission 1: shooting, jumping, grenades, enemies, explosions, a weapon pickup, deaths, continues and game over. 15 minutes of scripted play without a crash, with sound throughout. Driven by a script, not played by a person; bosses and later missions not reached; not tried on the Steam Deck or the cabinet. See docs/NEOGEO_PROTECTION.md. |
 | Money Puzzle Exchanger / Money Idol Exchanger (1997) | miexchng | ZIP ROM set (needs neogeo.zip) | 2 | 8-way | A, B, C, D | Yes | No |  |
 | Mutation Nation (1992) | mutnat | ZIP ROM set (needs neogeo.zip) | 2 | 8-way | A, B, C, D | Yes | No |  |

@@ -754,10 +754,36 @@ void NeoGeoMachine::takeAudio(std::vector<std::int16_t>& out) {
     audio_.clear();
 }
 
-std::vector<std::uint8_t> NeoGeoMachine::nvram() const { return {sram_.begin(), sram_.end()}; }
+// Backup RAM file: the 64 KB SRAM, then a marker saying the watchdog was
+// emulated when it was written.
+//
+// Later SNK games (Metal Slug 2, Metal Slug 3...) test for copied boards by
+// stalling until the watchdog resets the board; if no reset comes they write a
+// flag to backup RAM word 0xd00100 and from then on show "THIS ROM CARTRIDGE
+// IS FOR USE WITH ORIGINAL SNK BOARDS ONLY". Zen1 builds before the watchdog
+// failed that test, so a save without the marker can hold the flag only
+// because of Zen1: it is cleared once when such a save is loaded. Nothing
+// else in the save changes, and saves with the marker are loaded as they are.
+namespace {
+constexpr char kNvMarker[16] = {'Z', 'E', 'N', '1', '-', 'N', 'G', '-', 'W', 'D', 'O', 'G', '-', 'v', '1', 0};
+constexpr size_t kCopyFlag = 0x100;  // backup RAM word 0xd00100
+}  // namespace
+
+std::vector<std::uint8_t> NeoGeoMachine::nvram() const {
+    std::vector<std::uint8_t> v(sram_.begin(), sram_.end());
+    v.insert(v.end(), std::begin(kNvMarker), std::end(kNvMarker));
+    return v;
+}
 
 void NeoGeoMachine::setNvram(const std::vector<std::uint8_t>& data) {
-    if (data.size() == sram_.size()) std::copy(data.begin(), data.end(), sram_.begin());
+    if (data.size() < sram_.size()) return;
+    std::copy(data.begin(), data.begin() + static_cast<long>(sram_.size()), sram_.begin());
+    const bool marked = data.size() == sram_.size() + sizeof kNvMarker &&
+                        std::equal(std::begin(kNvMarker), std::end(kNvMarker), data.begin() + static_cast<long>(sram_.size()));
+    if (!marked && (sram_[kCopyFlag] | sram_[kCopyFlag + 1]) != 0) {
+        sram_[kCopyFlag] = sram_[kCopyFlag + 1] = 0;
+        ++nvFlagsCleared_;
+    }
 }
 
 // ------------------------------------------------------------------ games

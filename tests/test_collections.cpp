@@ -4,6 +4,7 @@
 // are checked by the build server's screenshots and launch tests.
 #include "library_scan.hpp"
 #include "zen1/collections.hpp"
+#include "zen1/emu/known_games.hpp"
 #include "zen1_test.hpp"
 
 #include <cstdlib>
@@ -232,4 +233,17 @@ TEST("Collections (real ROM sets, optional): arcade games in folders keep their 
     auto s = scan(g);
     CHECK((s.collections == std::vector<std::string>{"Metal Slug Collection"}));
     fs::remove_all(g.parent_path());
+}
+
+TEST("Library: a BIOS zip is recognised by its contents, whatever it is called") {
+    const char* dir = std::getenv("ZEN1_NEOGEO_ROMS");
+    if (!dir) return;  // needs a real Neo Geo BIOS zip
+    namespace fs = std::filesystem;
+    for (const auto& e : fs::directory_iterator(dir)) {
+        if (e.path().extension() != ".zip") continue;
+        const auto bios = zen1::emu::biosSetInZip(e.path());
+        const auto stem = e.path().stem().string();
+        if (stem == "neogeo" || stem == "Neo Geo") CHECK_EQ(bios, std::string("neogeo"));
+        if (stem.rfind("mslug", 0) == 0 || stem.rfind("Metal Slug", 0) == 0) CHECK(bios.empty());
+    }
 }

@@ -285,3 +285,74 @@ TEST("Neo Geo (real ROM set, optional): Metal Slug 3 passes its watchdog check, 
     for (auto s : a) sq += double(s) * s;
     CHECK(!a.empty() && sq / static_cast<double>(a.size()) > 100.0 * 100.0);  // gunfire and music
 }
+
+TEST("Neo Geo saves: an old save's false 'copied board' flag is cleared once; marked saves load as they are") {
+    emu::GameInfo info;
+    // A save written before Zen1 had the watchdog: 64 KB, flag word 0xd00100 set, other data around it.
+    std::vector<std::uint8_t> old(0x10000, 0);
+    old[0x100] = 0x00; old[0x101] = 0x01;  // the flag
+    old[0x0ff] = 0x5a; old[0x102] = 0xa5; old[0x220] = 'M';  // neighbours (bookkeeping, slot names)
+    {
+        neogeo::NeoGeoMachine m(info, regions());
+        m.setNvram(old);
+        CHECK_EQ(m.nvFlagsCleared(), 1);
+        CHECK_EQ(m.read16(0xd00100), 0);
+        CHECK_EQ(m.read8(0xd000ff), 0x5a);
+        CHECK_EQ(m.read8(0xd00102), 0xa5);
+        CHECK_EQ(m.read8(0xd00220), 'M');
+        // Saved again: 64 KB plus the marker.
+        const auto nv = m.nvram();
+        CHECK_EQ(nv.size(), static_cast<size_t>(0x10000 + 16));
+        CHECK_EQ(nv[0x101], 0);
+    }
+    // An old save without the flag is not changed at all.
+    {
+        auto clean = old;
+        clean[0x101] = 0;
+        neogeo::NeoGeoMachine m(info, regions());
+        m.setNvram(clean);
+        CHECK_EQ(m.nvFlagsCleared(), 0);
+        auto nv = m.nvram();
+        nv.resize(0x10000);
+        CHECK(nv == clean);
+    }
+    // A save written by this build keeps whatever the game wrote (the flag included).
+    {
+        neogeo::NeoGeoMachine a(info, regions());
+        a.setNvram(old);       // cleared on the way in
+        auto marked = a.nvram();
+        marked[0x101] = 1;     // as if the game set it under the watchdog
+        neogeo::NeoGeoMachine b(info, regions());
+        b.setNvram(marked);
+        CHECK_EQ(b.nvFlagsCleared(), 0);
+        CHECK_EQ(b.read16(0xd00100), 1);
+    }
+    // Too short: ignored.
+    neogeo::NeoGeoMachine c(info, regions());
+    c.setNvram(std::vector<std::uint8_t>(100, 0xff));
+    CHECK_EQ(c.read16(0xd00100), 0);
+}
+
+TEST("Neo Geo (real ROM sets, optional): Metal Slug 2 passes its watchdog check and plays") {
+    // ZEN1_NEOGEO_ROMS: a folder with mslug2.zip (any name) and the Neo Geo BIOS zip (any name).
+    const char* dir = std::getenv("ZEN1_NEOGEO_ROMS");
+    if (!dir) return;
+    std::string err;
+    auto mp = emu::createMachine("mslug2", dir, &err);
+    if (!mp) return;  // set not in this folder
+    auto* m = dynamic_cast<neogeo::NeoGeoMachine*>(mp.get());
+    for (int f = 0; f < 2400; ++f) {
+        emu::CabinetInput in{};
+        in.player[0].coin = f >= 1500 && f < 1506;
+        in.player[0].start = f >= 1600 && f < 1606;
+        in.player[0].right = f >= 1700;
+        in.player[0].button[0] = f >= 1700 && (f % 6) < 3;
+        m->setInput(in);
+        m->runFrame();
+    }
+    CHECK_EQ(m->watchdogResets(), 1);
+    CHECK_EQ(m->read16(0xd00100), 0);
+    int lit = 0;
+    for (int i = 0; i < 320 * 224; ++i) lit += (m->frame()[i] & 0xffffff) != 0;
+    CHECK(lit > 50000);  // the mission, not the red-on-black warning
+}
