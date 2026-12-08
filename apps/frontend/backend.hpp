@@ -47,6 +47,10 @@ class Backend : public QObject {
     Q_PROPERTY(QString runningTitle READ runningTitle NOTIFY changed)
     Q_PROPERTY(double exitProgress READ exitProgress NOTIFY exitProgressChanged)
     Q_PROPERTY(QVariantList games READ games NOTIFY gamesChanged)
+    // What the library grid shows: collections and loose games, or the games
+    // of the open collection (folders inside Games; see zen1/collections.hpp).
+    Q_PROPERTY(QVariantList libraryItems READ libraryItems NOTIFY libraryChanged)
+    Q_PROPERTY(QString openCollection READ openCollection NOTIFY libraryChanged)
     Q_PROPERTY(QString selectedSet READ selectedSet WRITE setSelectedSet NOTIFY selectedChanged)
     Q_PROPERTY(bool captureActive READ captureActive NOTIFY captureChanged)
     Q_PROPERTY(QString capturePrompt READ capturePrompt NOTIFY captureChanged)
@@ -83,6 +87,8 @@ public:
     QString runningTitle() const { return runningTitle_; }
     double exitProgress() const { return exitProgress_; }
     QVariantList games() const { return games_; }
+    QVariantList libraryItems() const { return items_; }
+    QString openCollection() const { return openCollection_; }
     QString selectedSet() const { return selectedSet_; }
     void setSelectedSet(const QString& s);
     bool captureActive() const { return captureMode_ != CaptureMode::None; }
@@ -100,6 +106,8 @@ public:
     QVariantList gestureProgress() const { return {gestureProgress_[0], gestureProgress_[1]}; }
 
     Q_INVOKABLE void rescan();
+    Q_INVOKABLE void enterCollection(const QString& name);
+    Q_INVOKABLE void leaveCollection();
     Q_INVOKABLE void launchGame(const QString& set);
     Q_INVOKABLE void launchTestCard();
     Q_INVOKABLE void setSetting(const QString& key, const QVariant& value);
@@ -150,12 +158,13 @@ public:
     Q_INVOKABLE void calibrationCancel();
     Q_INVOKABLE void calibrationReset(int player);
 
-    void useDemoLibrary();
+    void useDemoLibrary(bool withCollection = false);
 
 signals:
     void changed();
     void exitProgressChanged();
     void gamesChanged();
+    void libraryChanged();
     void selectedChanged();
     void captureChanged();
     void settingsChanged();
@@ -188,6 +197,9 @@ private:
     void applyArtwork();
     QStringList artworkCandidates(const QString& set) const;
     void downloadNext();
+    void buildLibrary();
+    QString collageFor(const QString& name, const QVariantList& members);
+    void watchGameFolders();
     QVariantMap liveMap(int player) const;
     void calibrationTick();
 
@@ -195,6 +207,10 @@ private:
         artworkDir_, engineDir_;
     QString screenInfo_, message_, runningTitle_, runningSet_, engineError_, selectedSet_;
     QVariantList games_;
+    QVariantList items_;
+    QString openCollection_;
+    QStringList collections_;     // folders that are collections (from the scan)
+    QStringList collagesInUse_;
     InputWatcher input_;
     IntroAudioPlayer introAudio_;
     SfxPlayer sfx_;

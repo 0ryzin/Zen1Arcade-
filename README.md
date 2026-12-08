@@ -45,6 +45,9 @@ its own frontend, its own control system and its own identity.
 | [docs/CONTROLS.md](docs/CONTROLS.md) | Player 1/2 identification, seven-button layout, remapping |
 | [docs/DISPLAY.md](docs/DISPLAY.md) | 1280 × 1024 presentation, aspect ratio, bezels, safe recovery |
 | [docs/STORAGE.md](docs/STORAGE.md) | The permanent `~/Zen1Arcade` data folder |
+| [docs/COLLECTIONS.md](docs/COLLECTIONS.md) | Game collections: folders inside `Games` become library tiles |
+| [docs/NEOGEO_PROTECTION.md](docs/NEOGEO_PROTECTION.md) | Neo Geo SMA/CMC protection and the watchdog (Metal Slug 3) |
+| [docs/SYSTEM256.md](docs/SYSTEM256.md) | Namco System 256 (Super Dragon Ball Z): research and plan |
 | [docs/LICENSING.md](docs/LICENSING.md) | GPL-3.0-or-later and third-party rules |
 | [docs/RESEARCH.md](docs/RESEARCH.md) | Projects and components researched, with sources |
 | [docs/HARDWARE_RESEARCH.md](docs/HARDWARE_RESEARCH.md) | Arcade platforms and consoles: what each needs, in what order, and the sf2ce investigation |

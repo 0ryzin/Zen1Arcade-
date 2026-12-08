@@ -4,6 +4,10 @@
 // first. Player 1's stick moves (with repeat for long lists), the 1P button
 // or LP plays. Up from the top row reaches SETUP. The selected game's
 // details and controls are in the panel below.
+//
+// Folders inside Games are collections: a tile with a collage of their games.
+// LP / 1P opens one (never starts a game); LK goes back to the main library,
+// on the same tile and at the same scroll position.
 import QtQuick
 import Zen1 1.0
 
@@ -12,14 +16,38 @@ Item {
     signal openSettings()
     property string zone: "grid"      // "grid" or "setup"
     property real pulse: 0
-    readonly property var games: zen1.games
+    readonly property var games: zen1.libraryItems
+    readonly property bool inCollection: zen1.openCollection !== ""
+    property real mainScroll: -1          // main library scroll position while a collection is open
     readonly property var current: grid.currentIndex >= 0 && grid.currentIndex < games.length ? games[grid.currentIndex] : null
     readonly property int columns: 4
 
+    function selectIndex(i) {
+        grid.currentIndex = i
+        grid.positionViewAtIndex(i, GridView.Contain)
+        if (!inCollection && mainScroll >= 0) {
+            // Back from a collection: the same view as before, if the tile is in it.
+            const top = Math.floor(i / columns) * grid.cellHeight
+            if (top >= mainScroll && top + grid.cellHeight <= mainScroll + grid.height) grid.contentY = mainScroll
+            mainScroll = -1
+        }
+    }
     function restoreSelection() {
         for (let i = 0; i < games.length; ++i)
-            if (games[i].set === zen1.selectedSet) { grid.currentIndex = i; grid.positionViewAtIndex(i, GridView.Contain); return }
+            if (games[i].set === zen1.selectedSet) { selectIndex(i); return }
+        // A game inside a collection (back from it, or Zen1 was closed there): its collection's tile.
+        if (!inCollection)
+            for (let j = 0; j < games.length; ++j)
+                if (games[j].kind === "collection" && (games[j].sets || []).indexOf(zen1.selectedSet) >= 0) { selectIndex(j); return }
         if (grid.currentIndex >= games.length) grid.currentIndex = Math.max(0, games.length - 1)
+    }
+    function openCollection(name) {
+        mainScroll = grid.contentY
+        zen1.sfx("select")
+        zen1.enterCollection(name)
+        grid.currentIndex = 0
+        grid.positionViewAtBeginning()
+        if (current) zen1.selectedSet = current.set
     }
     onGamesChanged: restoreSelection()
     Component.onCompleted: restoreSelection()
@@ -49,13 +77,15 @@ Item {
             break
         case "lp":
         case "player":
-            if (current) {
+            if (current && current.kind === "collection") openCollection(current.collection)
+            else if (current) {
                 if (current.status !== "unsupported" && current.status === "ready") zen1.sfx("select")
                 zen1.launchGame(current.set)
             }
             break
         case "lk":
             if (zen1.message !== "") zen1.clearMessage()
+            else if (inCollection) { zen1.sfx("move"); zen1.leaveCollection() }
             break
         }
     }
@@ -87,6 +117,13 @@ Item {
             NeonText {
                 anchors.bottom: parent.bottom
                 text: "ARCADE"; size: Theme.px(16); color: "#ffe6fa"; glowColor: Theme.pink; spacing: Theme.px(4)
+            }
+            PixelText {  // the open collection, like a folder path
+                anchors.bottom: parent.bottom
+                visible: lib.inCollection
+                text: "> " + zen1.openCollection.toUpperCase() + "   LK: BACK"
+                size: 16
+                color: Theme.amber
             }
         }
         Row {

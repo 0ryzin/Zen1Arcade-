@@ -8,6 +8,8 @@
 //   --screenshot FILE [--page intro|library|settings|controls] [--intro-time MS]
 //   --record-intro DIR [--fps N]   every intro frame as PNG + intro.wav
 //   --demo-library                 fixed game list instead of the Games folder
+//   --demo-collection              (with --demo-library) five of its games in a collection
+//   --open-collection NAME         start inside that collection
 //   --windowed --size WxH          window instead of fullscreen
 
 #include "backend.hpp"
@@ -116,7 +118,8 @@ int main(int argc, char* argv[]) {
     Backend backend;
     QString error;
     const bool ok = backend.init(&error);
-    if (args.contains(QStringLiteral("--demo-library"))) backend.useDemoLibrary();
+    if (args.contains(QStringLiteral("--demo-library"))) backend.useDemoLibrary(args.contains(QStringLiteral("--demo-collection")));
+    if (const QString c = argValue(args, QStringLiteral("--open-collection")); !c.isEmpty()) backend.enterCollection(c);
 
     zen1::Settings display;
     display.load(zen1::DataPaths{zen1::defaultDataRoot()}.displayFile());

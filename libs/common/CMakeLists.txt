@@ -3,7 +3,8 @@ add_library(zen1_common STATIC
     src/data_root.cpp
     src/settings.cpp
     src/display_plan.cpp
-    src/log.cpp)
+    src/log.cpp
+    src/collections.cpp)
 target_include_directories(zen1_common PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_BINARY_DIR}/generated)

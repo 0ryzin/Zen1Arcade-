@@ -10,6 +10,7 @@ Rectangle {
     property var game: null
     property var map: zen1.p1Map    // panel button numbers for LP..HK + player
     readonly property bool unsupported: game !== null && game.status === "unsupported"
+    readonly property bool collection: game !== null && game.kind === "collection"
     readonly property var names: game && game.buttonNames ? game.buttonNames : []
 
     function players(g) {
@@ -63,7 +64,12 @@ Rectangle {
         rowSpacing: Theme.px(8)
         visible: info.game !== null
         Repeater {
-            model: info.game ? [
+            model: info.collection ? [
+                ["COLLECTION", "Folder in Games"],
+                ["GAMES", String(info.game.count || 0)],
+                ["HARDWARE", (info.game.systems || []).join(", ") || "?"],
+                ["OPEN", "LP or 1P"]
+            ] : info.game ? [
                 ["YEAR", info.game.year || "?"],
                 ["MAKER", info.game.manufacturer || "?"],
                 ["HARDWARE", info.game.system || "?"],
@@ -108,9 +114,38 @@ Rectangle {
         color: Theme.red
     }
 
+    // A collection: the games in it, in place of the controls.
+    Column {
+        visible: info.collection
+        anchors.right: parent.right; anchors.rightMargin: Theme.px(22)
+        y: Theme.px(20)
+        width: Theme.px(500)
+        spacing: Theme.px(6)
+        PixelText { text: "IN THIS COLLECTION"; size: 8; color: Theme.dim }
+        Repeater {
+            model: info.collection ? (info.game.titles || []).slice(0, 7) : []
+            Text {
+                width: parent.width
+                elide: Text.ElideRight
+                text: modelData
+                font.family: Theme.mono
+                font.pixelSize: Theme.px(24)
+                color: Theme.cyan
+            }
+        }
+        Text {
+            visible: info.collection && (info.game.titles || []).length > 7
+            text: info.collection ? "+ " + ((info.game.titles || []).length - 7) + " MORE" : ""
+            font.family: Theme.mono
+            font.pixelSize: Theme.px(24)
+            color: Theme.dim
+        }
+    }
+
     // ---------------------------------------------------------------- controls
     Item {
         id: pad
+        visible: !info.collection
         anchors.right: parent.right; anchors.rightMargin: Theme.px(22)
         anchors.verticalCenter: parent.verticalCenter
         width: Theme.px(500); height: parent.height - Theme.px(28)

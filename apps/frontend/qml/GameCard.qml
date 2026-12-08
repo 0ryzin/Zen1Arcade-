@@ -11,6 +11,7 @@ Item {
     property bool selected: false
     property real pulse: 0
     readonly property bool unsupported: (game.status || "") === "unsupported"
+    readonly property bool collection: (game.kind || "") === "collection"
     readonly property color accent: unsupported ? Theme.red : Theme.cyan
     readonly property color hue: {
         const sys = game.system || ""
@@ -120,6 +121,32 @@ Item {
             opacity: card.unsupported ? 0.45 : 1
         }
 
+        Rectangle {  // collection: its name over the collage, like a folder label
+            visible: card.collection
+            anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+            height: Theme.px(64)
+            color: Qt.rgba(0.02, 0.015, 0.07, 0.86)
+            Rectangle { width: parent.width; height: Math.max(2, Theme.px(2)); color: Theme.pink }
+            Text {
+                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                anchors.leftMargin: Theme.px(10); anchors.rightMargin: Theme.px(10); anchors.topMargin: Theme.px(6)
+                text: (card.game.title || "").toUpperCase()
+                elide: Text.ElideRight
+                horizontalAlignment: Text.AlignHCenter
+                color: Theme.text
+                font.family: Theme.title
+                font.pixelSize: Theme.px(24)
+                font.weight: Font.Bold
+                style: Text.Outline; styleColor: "black"
+            }
+            PixelText {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: Theme.px(6)
+                text: (card.game.count || 0) + ((card.game.count || 0) === 1 ? " GAME" : " GAMES")
+                size: 8
+                color: Theme.amber
+            }
+        }
         Rectangle {  // NOT SUPPORTED banner
             visible: card.unsupported
             anchors.left: parent.left; anchors.right: parent.right

@@ -8,11 +8,17 @@
 #include "zen1/data_root.hpp"
 #include "zen1/input/assignment.hpp"
 #include "zen1/input/bindings.hpp"
+#include "zen1/collections.hpp"
 #include "zen1/log.hpp"
 #include "zen1/settings.hpp"
 #include "zen1/version.hpp"
 
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QFont>
+#include <QImage>
+#include <QLinearGradient>
+#include <QPainter>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -227,6 +233,8 @@ void Backend::rescan() {
     }
     const auto doc = QJsonDocument::fromJson(p.readAllStandardOutput());
     games_.clear();
+    collections_.clear();
+    for (const auto& c : doc.object().value(QStringLiteral("collections")).toArray()) collections_ << c.toString();
     for (const auto& v : doc.object().value(QStringLiteral("games")).toArray()) {
         QVariantMap g = v.toObject().toVariantMap();
         // The library shows the games that are actually in the Games folder.
@@ -239,7 +247,176 @@ void Backend::rescan() {
                    b.toMap().value(QStringLiteral("title")).toString(), Qt::CaseInsensitive) < 0;
     });
     applyArtwork();
+    watchGameFolders();
     if (settings().value(QStringLiteral("artworkDownload")).toBool()) downloadArtwork();
+}
+
+// Folders created after start-up (new collections) are watched too.
+void Backend::watchGameFolders() {
+    if (gamesDir_.isEmpty()) return;
+    QStringList want{gamesDir_};
+    for (const QFileInfo& d : QDir(gamesDir_).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) want << d.absoluteFilePath();
+    const QStringList have = gamesWatcher_.directories();
+    for (const QString& d : want)
+        if (!have.contains(d)) gamesWatcher_.addPath(d);
+}
+
+// ---------------------------------------------------------------- collections
+
+void Backend::enterCollection(const QString& name) {
+    if (!collections_.contains(name)) return;
+    openCollection_ = name;
+    buildLibrary();
+}
+
+void Backend::leaveCollection() {
+    if (openCollection_.isEmpty()) return;
+    const QString was = openCollection_;
+    openCollection_.clear();
+    buildLibrary();
+    setSelectedSet(QStringLiteral("collection:") + was);  // back on the collection's tile
+}
+
+void Backend::buildLibrary() {
+    // A collection renamed or deleted while open: back to the main library.
+    if (!openCollection_.isEmpty() && !collections_.contains(openCollection_)) openCollection_.clear();
+    items_.clear();
+    collagesInUse_.clear();
+    if (openCollection_.isEmpty()) {
+        QMap<QString, QVariantList> members;  // sorted by folder name
+        QVariantList loose;
+        for (const auto& v : games_) {
+            const QString c = v.toMap().value(QStringLiteral("collection")).toString();
+            if (c.isEmpty() || !collections_.contains(c)) loose << v;
+            else members[c] << v;
+        }
+        for (auto it = members.cbegin(); it != members.cend(); ++it) {
+            QVariantMap tile;
+            tile[QStringLiteral("kind")] = QStringLiteral("collection");
+            tile[QStringLiteral("set")] = QStringLiteral("collection:") + it.key();
+            tile[QStringLiteral("collection")] = it.key();
+            tile[QStringLiteral("title")] = it.key();
+            tile[QStringLiteral("status")] = QStringLiteral("collection");
+            tile[QStringLiteral("count")] = static_cast<int>(it.value().size());
+            QStringList titles, systems;
+            for (const auto& g : it.value()) {
+                titles << g.toMap().value(QStringLiteral("title")).toString();
+                const QString sys = g.toMap().value(QStringLiteral("system")).toString();
+                if (!sys.isEmpty() && !systems.contains(sys)) systems << sys;
+            }
+            tile[QStringLiteral("titles")] = titles;
+            QStringList sets;
+            for (const auto& g : it.value()) sets << g.toMap().value(QStringLiteral("set")).toString();
+            tile[QStringLiteral("sets")] = sets;
+            tile[QStringLiteral("systems")] = systems;
+            const QString collage = collageFor(it.key(), it.value());
+            tile[QStringLiteral("artwork")] = collage.isEmpty() ? QString() : QUrl::fromLocalFile(collage).toString();
+            items_ << tile;
+        }
+        items_ << loose;
+        // Collages no collection uses any more (folder renamed, games changed).
+        const QDir dir(artworkDir_ + QStringLiteral("/collections"));
+        for (const QFileInfo& f : dir.entryInfoList({QStringLiteral("*.png")}, QDir::Files))
+            if (!collagesInUse_.contains(f.absoluteFilePath())) QFile::remove(f.absoluteFilePath());
+    } else {
+        for (const auto& v : games_)
+            if (v.toMap().value(QStringLiteral("collection")).toString() == openCollection_) items_ << v;
+    }
+    emit libraryChanged();
+}
+
+// The collection's tile: up to four games' artwork in one square picture,
+// made once and kept in Artwork/collections/ under a name made from what is
+// in it, so it is redrawn only when the games or their artwork change.
+QString Backend::collageFor(const QString& name, const QVariantList& members) {
+    if (artworkDir_.isEmpty()) return {};
+    std::vector<bool> hasArt;
+    QStringList files;
+    for (const auto& v : members) {
+        const QString url = v.toMap().value(QStringLiteral("artwork")).toString();
+        const QString f = url.isEmpty() ? QString() : QUrl(url).toLocalFile();
+        files << f;
+        hasArt.push_back(!f.isEmpty() && QFileInfo::exists(f));
+    }
+    const auto choice = zen1::collections::collageChoice(hasArt);
+    QCryptographicHash key(QCryptographicHash::Sha1);
+    key.addData(QByteArrayLiteral("zen1-collage-v1|"));
+    key.addData(name.toUtf8());
+    for (int i : choice) {
+        const QVariantMap g = members[i].toMap();
+        const QFileInfo fi(files[i]);
+        key.addData(QStringLiteral("|%1|%2|%3|%4|%5")
+                        .arg(g.value(QStringLiteral("set")).toString(), g.value(QStringLiteral("title")).toString(),
+                             fi.absoluteFilePath(), QString::number(fi.exists() ? fi.lastModified().toMSecsSinceEpoch() : 0),
+                             QString::number(fi.exists() ? fi.size() : 0))
+                        .toUtf8());
+    }
+    QDir().mkpath(artworkDir_ + QStringLiteral("/collections"));
+    const QString out = artworkDir_ + QStringLiteral("/collections/") + QString::fromLatin1(key.result().toHex().left(20)) +
+                        QStringLiteral(".png");
+    collagesInUse_ << QFileInfo(out).absoluteFilePath();
+    if (QFileInfo::exists(out)) return out;
+
+    constexpr int kSize = 512;
+    QImage img(kSize, kSize, QImage::Format_RGB32);
+    img.fill(QColor(0x07, 0x06, 0x0f));
+    QPainter p(&img);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.setRenderHint(QPainter::Antialiasing);
+    const auto panels = zen1::collections::collageLayout(static_cast<int>(choice.size()));
+    for (size_t k = 0; k < panels.size(); ++k) {
+        const int i = choice[k];
+        const auto& r = panels[k];
+        const QRectF cell(r.x * kSize, r.y * kSize, r.w * kSize, r.h * kSize);
+        p.save();
+        p.setClipRect(cell);
+        QImage art;
+        if (hasArt[static_cast<size_t>(i)]) art.load(files[i]);
+        if (!art.isNull()) {
+            // As on a game card: a darkened, cropped copy behind the whole picture.
+            const QImage bg = art.scaled(cell.size().toSize(), Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            p.setOpacity(0.35);
+            p.drawImage(QPointF(cell.x() + (cell.width() - bg.width()) / 2, cell.y() + (cell.height() - bg.height()) / 2), bg);
+            p.setOpacity(1.0);
+            const auto fit = zen1::collections::fitInside(art.width(), art.height(),
+                                                          {cell.x() + 4, cell.y() + 4, cell.width() - 8, cell.height() - 8});
+            p.drawImage(QRectF(fit.x, fit.y, fit.w, fit.h), art);
+        } else {
+            // Zen1's own marquee for a game without artwork (as GameCard draws it).
+            const QVariantMap g = members[i].toMap();
+            const QString sys = g.value(QStringLiteral("system")).toString();
+            const QColor hue = sys.contains(QStringLiteral("CPS")) ? QColor(0x2a, 0x12, 0x68)
+                               : sys.contains(QStringLiteral("Pac-Man")) ? QColor(0x3a, 0x2a, 0x00)
+                                                                          : QColor(0x16, 0x14, 0x2a);
+            QLinearGradient grad(cell.topLeft(), cell.bottomLeft());
+            grad.setColorAt(0, hue);
+            grad.setColorAt(1, QColor(0x05, 0x04, 0x0f));
+            p.fillRect(cell, grad);
+            const QRectF sun(cell.center().x() - cell.width() / 4, cell.y() + cell.height() * 0.46, cell.width() / 2, cell.width() / 4);
+            p.fillRect(sun, QColor(0xff, 0x3c, 0xc8));
+            for (int s = 0; s < 5; ++s)
+                p.fillRect(QRectF(sun.x(), sun.y() + sun.height() * (0.3 + s * 0.15), sun.width(), 2 + s), hue);
+            for (int s = 0; s < 6; ++s) {
+                p.setOpacity(0.3 + s * 0.1);
+                p.fillRect(QRectF(cell.x(), cell.y() + cell.height() * (0.72 + s * s * 0.008), cell.width(), 2), QColor(0x29, 0xe6, 0xff));
+            }
+            p.setOpacity(1.0);
+            QFont f(QStringLiteral("Pixelify Sans"));
+            f.setBold(true);
+            f.setPixelSize(std::max(14, static_cast<int>(cell.width() / 9)));
+            p.setFont(f);
+            p.setPen(QColor(0xf2, 0xf0, 0xff));
+            p.drawText(cell.adjusted(10, 12, -10, -cell.height() * 0.5), Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap,
+                       g.value(QStringLiteral("title")).toString().toUpper());
+        }
+        p.restore();
+    }
+    // Thin dividers between the panels.
+    p.setPen(QPen(QColor(0, 0, 0), 4));
+    for (const auto& r : panels) p.drawRect(QRectF(r.x * kSize, r.y * kSize, r.w * kSize, r.h * kSize));
+    p.end();
+    if (!img.save(out)) return {};
+    return out;
 }
 
 // Images for a game, best first: the user's own files, then downloaded ones.
@@ -281,9 +458,14 @@ void Backend::applyArtwork() {
         v = g;
     }
     emit gamesChanged();
+    buildLibrary();
 }
 
 void Backend::nextArtwork(const QString& set) {
+    if (set.startsWith(QStringLiteral("collection:"))) {
+        setMessage(QStringLiteral("A collection's picture is made from its games' artwork."));
+        return;
+    }
     const QStringList c = artworkCandidates(set);
     if (c.size() < 2) {
         setMessage(c.isEmpty() ? QStringLiteral("No artwork for this game yet.")
@@ -302,6 +484,10 @@ void Backend::nextArtwork(const QString& set) {
 }
 
 void Backend::resetArtwork(const QString& set) {
+    if (set.startsWith(QStringLiteral("collection:"))) {
+        setMessage(QStringLiteral("A collection's picture is made from its games' artwork."));
+        return;
+    }
     auto lib = loadSettings(libraryFile_);
     lib.remove("artwork." + set.toStdString());
     lib.save(libraryFile_.toStdString());
@@ -343,6 +529,10 @@ QVariantList Backend::imageFiles() const {
 }
 
 void Backend::setCustomArtwork(const QString& set, const QString& file) {
+    if (set.startsWith(QStringLiteral("collection:"))) {
+        setMessage(QStringLiteral("A collection's picture is made from its games' artwork."));
+        return;
+    }
     if (set.isEmpty() || !QFileInfo(file).isFile()) return;
     const QString dir = artworkDir_ + QLatin1Char('/') + set;
     QDir().mkpath(dir);
@@ -361,6 +551,10 @@ void Backend::setCustomArtwork(const QString& set, const QString& file) {
 }
 
 void Backend::refreshArtwork(const QString& set) {
+    if (set.startsWith(QStringLiteral("collection:"))) {
+        setMessage(QStringLiteral("A collection's picture is made from its games' artwork."));
+        return;
+    }
     for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"), QStringLiteral("marquees")})
         QFile::remove(artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + set + QStringLiteral(".png"));
     applyArtwork();
@@ -482,7 +676,7 @@ void Backend::setSelectedSet(const QString& s) {
     emit settingsChanged();
 }
 
-void Backend::useDemoLibrary() {
+void Backend::useDemoLibrary(bool withCollection) {
     // Fixed data for automated screenshots: real titles and details.
     auto g = [](const char* set, const char* title, const char* year, const char* maker, const char* sys, bool supported,
                 int players, const char* joy, QStringList buttons, int rot) {
@@ -518,8 +712,22 @@ void Backend::useDemoLibrary() {
               g("strider", "Strider", "1989", "Capcom", "Capcom CPS-1", true, 2, "8-way", {QStringLiteral("Attack"), QStringLiteral("Jump")}, 0),
               g("tmnt", "Teenage Mutant Ninja Turtles", "1989", "Konami", "Konami TMNT", false, 4, "8-way", {}, 0)};
     selectedSet_ = QStringLiteral("sf2ce");
+    collections_.clear();
+    if (withCollection) {
+        // Screenshot data for collections: four CPS-1 games in one folder.
+        collections_ << QStringLiteral("Capcom Collection");
+        for (auto& v : games_) {
+            QVariantMap m = v.toMap();
+            if (QStringList{QStringLiteral("ffight"), QStringLiteral("ghouls"), QStringLiteral("sf2"), QStringLiteral("strider"),
+                            QStringLiteral("1941")}.contains(m.value(QStringLiteral("set")).toString()))
+                m[QStringLiteral("collection")] = QStringLiteral("Capcom Collection");
+            v = m;
+        }
+        selectedSet_ = QStringLiteral("collection:Capcom Collection");
+    }
     emit gamesChanged();
     emit selectedChanged();
+    buildLibrary();
 }
 
 // ---------------------------------------------------------------- settings
@@ -535,7 +743,8 @@ QVariantMap Backend::settings() const {
     m[QStringLiteral("scale")] = QString::fromStdString(d.getString("game.scale", "smart"));
     {
         // The selected game's own picture settings (Configurations/games/<set>.toml).
-        const auto g = loadSettings(configsDir_ + QStringLiteral("/games/") + selectedSet_ + QStringLiteral(".toml"));
+        const bool tile = selectedSet_.startsWith(QStringLiteral("collection:"));  // a collection has no game settings
+        const auto g = loadSettings(tile ? QString() : configsDir_ + QStringLiteral("/games/") + selectedSet_ + QStringLiteral(".toml"));
         m[QStringLiteral("gameScale")] = QString::fromStdString(g.getString("display.scale", "default"));
         m[QStringLiteral("gameBezel")] = QString::fromStdString(g.getString("display.bezel", "default"));
         m[QStringLiteral("gameAnchor")] = QString::fromStdString(g.getString("display.anchor", "default"));
@@ -577,7 +786,7 @@ void Backend::setSetting(const QString& key, const QVariant& value) {
     }
     if (key == QStringLiteral("pergame.joystick")) {
         // This game's own direction mode; "default" goes back to the player settings.
-        if (selectedSet_.isEmpty()) return;
+        if (selectedSet_.isEmpty() || selectedSet_.startsWith(QStringLiteral("collection:"))) return;
         QDir().mkpath(configsDir_ + QStringLiteral("/games"));
         const QString file = configsDir_ + QStringLiteral("/games/") + selectedSet_ + QStringLiteral(".toml");
         if (value.toString() == QStringLiteral("default"))
@@ -589,7 +798,7 @@ void Backend::setSetting(const QString& key, const QVariant& value) {
     }
     if (key.startsWith(QStringLiteral("pergame."))) {
         // Per-game display override for the selected game; "default" removes it.
-        if (selectedSet_.isEmpty()) return;
+        if (selectedSet_.isEmpty() || selectedSet_.startsWith(QStringLiteral("collection:"))) return;
         const QString file = configsDir_ + QStringLiteral("/games/") + selectedSet_ + QStringLiteral(".toml");
         QDir().mkpath(configsDir_ + QStringLiteral("/games"));
         auto g = loadSettings(file);
@@ -601,7 +810,7 @@ void Backend::setSetting(const QString& key, const QVariant& value) {
         return;
     }
     if (key == QStringLiteral("pergame-reset")) {
-        if (selectedSet_.isEmpty()) return;
+        if (selectedSet_.isEmpty() || selectedSet_.startsWith(QStringLiteral("collection:"))) return;
         const QString file = configsDir_ + QStringLiteral("/games/") + selectedSet_ + QStringLiteral(".toml");
         auto g = loadSettings(file);
         for (const char* k : {"display.scale", "display.bezel", "display.anchor", "display.rotate", "display.sync", "display.crop", "display.crop_locked"})

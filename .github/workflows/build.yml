@@ -279,6 +279,10 @@ jobs:
           run $F --demo-library --screenshot shots/controllers.png --page controls
           run $F --demo-library --screenshot shots/controller-test.png --page test
           run $F --demo-library --screenshot shots/buttons.png --page buttons
+          # Collections: the tile with its collage, and the collection opened.
+          run $F --demo-library --demo-collection --screenshot shots/collections.png --page library
+          run $F --demo-library --demo-collection --open-collection "Capcom Collection" --screenshot shots/collection-open.png --page library
+          ls -la "$ZEN1_DATA_ROOT"/Artwork/collections/ || true
           # The start-up scene: intro marks, then the settled INSERT COIN idle
           # state (same scene) - also on other screen shapes.
           for t in 400 1200 1900 2500 3200 4500 8000; do
@@ -336,6 +340,25 @@ jobs:
             echo "frontend exit code $code"
             test "$code" = 0
           }
+          # A collection: a folder of games inside Games, one game under another file name.
+          mkdir -p "$ZEN1_DATA_ROOT/Games/Arcade Classics"
+          python3 tools/make_crc_test_set.py $E dkong "$ZEN1_DATA_ROOT/Games/Arcade Classics/dkong.zip"
+          python3 tools/make_crc_test_set.py $E 1942 "$ZEN1_DATA_ROOT/Games/Arcade Classics/Nineteen Forty-Two.zip"
+          mkdir -p "$ZEN1_DATA_ROOT/Games/Empty Folder"
+          $E --scan | python3 -c "
+          import json,sys; d=json.load(sys.stdin); print(d['collections'])
+          g={x['set']:x for x in d['games'] if x['status']!='missing'}
+          assert d['collections']==['Arcade Classics'], d['collections']
+          assert g['dkong']['collection']=='Arcade Classics' and g['dkong']['status']=='ready'
+          assert g['1942']['collection']=='Arcade Classics' and g['1942']['zip'].endswith('Nineteen Forty-Two.zip')
+          assert g['pacman']['collection']=='' and g['sf2']['collection']==''"
+          run_shot() { timeout 60 $F --windowed --size 1280x1024 "$@" 2>&1 | tee -a e2e-shots.log; }
+          mkdir -p shots
+          run_shot --screenshot shots/collections-real.png --page library
+          run_shot --open-collection "Arcade Classics" --screenshot shots/collection-open-real.png --page library
+          if grep -E "qrc:/qml/" e2e-shots.log; then echo "QML warnings found"; exit 1; fi
+          launch dkong             # Donkey Kong from inside the collection folder
+          launch 1942              # a game in a collection under another file name (identified by CRC)
           launch pacman            # Pac-Man hardware
           launch sf2               # CPS-1
           launch galaxian          # incomplete set: must explain, frontend stays
@@ -538,7 +561,11 @@ jobs:
           cp shots/controller-test.png screenshot-controller-test.png
           cp shots/buttons.png screenshot-buttons.png
           cp shots/startup-sizes.png screenshot-startup-sizes.png
+          cp shots/collections.png screenshot-collections.png
+          cp shots/collection-open.png screenshot-collection-open.png
+          cp shots/collections-real.png screenshot-collections-real.png
           gh release create dev-latest Zen1Arcade-x86_64.AppImage zen1-diag zen1-intro-preview.mp4 \
+            screenshot-collections.png screenshot-collection-open.png screenshot-collections-real.png \
             screenshot-library.png screenshot-settings.png screenshot-controllers.png screenshot-intro.png \
             screenshot-insert-coin.png screenshot-controller-test.png screenshot-buttons.png screenshot-startup-sizes.png \
             engine-cps1-selftest.png engine-test-card.png console-tests.zip \

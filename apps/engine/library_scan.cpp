@@ -4,6 +4,7 @@
 #include "zen1/emu/switch_package.hpp"
 #include "consoles.hpp"
 
+#include "zen1/collections.hpp"
 #include "zen1/emu/games.hpp"
 #include "zen1/emu/known_games.hpp"
 #include "zen1/emu/roms.hpp"
@@ -74,10 +75,21 @@ std::string listGamesJson() {
 }
 
 std::string scanJson(const fs::path& gamesDir) {
-    std::ostringstream o;
-    o << "{\"games_dir\":" << json(gamesDir.string()) << ",\"games\":[";
+    // Every entry is collected first: whether a folder is a collection depends
+    // on all the games in it (see zen1/collections.hpp).
+    struct Entry {
+        std::string body;  // the JSON fields, without the braces
+        std::string path;  // the game's own file ("" for a set that is not there)
+        bool recognised = false;
+        std::string set;
+    };
+    std::vector<Entry> entries;
+    std::ostringstream o;  // the entry being written
+    auto begin = [&o] { o.str(""); o.clear(); };
+    auto add = [&](const std::string& path, bool recognised, const std::string& set) {
+        entries.push_back({o.str(), path, recognised, set});
+    };
     std::set<std::string> known;
-    bool first = true;
     struct State {
         std::string status = "missing";
         std::string zip;
@@ -130,13 +142,13 @@ std::string scanJson(const fs::path& gamesDir) {
     }
     for (const auto& g : games) {
         const auto& st = states[g.set];
-        o << (first ? "" : ",") << "\n {";
-        first = false;
+        begin();
         gameFields(o, g);
         o << ",\"supported\":true,\"status\":" << json(st.status) << ",\"zip\":" << json(st.zip)
           << ",\"identifiedFrom\":" << json(st.identifiedFrom) << ",\"missing\":[";
         for (size_t i = 0; i < st.missing.size(); ++i) o << (i ? "," : "") << json(st.missing[i]);
-        o << "]}";
+        o << "]";
+        add(st.zip, true, g.set);
     }
 
     // Everything else in the Games folder is shown as not supported.
@@ -182,7 +194,8 @@ std::string scanJson(const fs::path& gamesDir) {
                 // (with the files to add) until they are in the BIOS folder.
                 const auto missingBios = real->implemented ? consoles::missingBios(*real) : std::vector<std::string>{};
                 const char* status = !real->implemented ? "unsupported" : missingBios.empty() ? "ready" : "incomplete";
-                o << (first ? "" : ",") << "\n {\"set\":" << json(consoles::setIdFor(*real, p))
+                begin();
+                o << "\"set\":" << json(consoles::setIdFor(*real, p))
                   << ",\"supported\":" << (real->implemented ? "true" : "false")
                   << ",\"status\":" << json(status) << ",\"zip\":" << json(p.string())
                   << ",\"rom\":" << json(p.string()) << ",\"console\":" << json(real->id)
@@ -197,8 +210,7 @@ std::string scanJson(const fs::path& gamesDir) {
                 for (size_t i = 0; i < real->buttonNames.size(); ++i) o << (i ? "," : "") << json(real->buttonNames[i]);
                 o << "]";
                 if (!real->implemented) o << ",\"reason\":" << json(real->reason);
-                o << "}";
-                first = false;
+                add(p.string(), true, consoles::setIdFor(*real, p));
                 continue;
             }
             if (pext == ".nsp" || pext == ".xci") {
@@ -209,7 +221,8 @@ std::string scanJson(const fs::path& gamesDir) {
                 if (pkg) info = *pkg;
                 else emu::parseSwitchFileName(p.stem().string(), info);
                 const std::string id = info.titleId.empty() ? lower(p.stem().string()) : "switch-" + lower(info.titleId);
-                o << (first ? "" : ",") << "\n {\"set\":" << json(id) << ",\"supported\":false,\"status\":"
+                begin();
+                o << "\"set\":" << json(id) << ",\"supported\":false,\"status\":"
                   << json("unsupported") << ",\"zip\":" << json(p.string())
                   << ",\"format\":" << json(info.format.empty() ? (pext == ".nsp" ? "NSP package" : "XCI cartridge image")
                                                          : info.format + (info.format == "NSP" ? " package" : " cartridge image"))
@@ -218,15 +231,15 @@ std::string scanJson(const fs::path& gamesDir) {
                   << ",\"players\":0,\"buttons\":0"
                   << ",\"reason\":" << json(pkg ? "Zen1 cannot run Nintendo Switch games (see docs/SWITCH.md)"
                                                  : "Not a readable NSP/XCI file");
-                o << "}";
-                first = false;
+                add(p.string(), pkg.has_value(), id);
                 continue;
             }
             const bool sevenZip = pext == ".7z";
             const std::string set = lower(p.stem().string());
             const auto* k = emu::findKnownGame(set);
             if (k && k->players == 0) continue;  // a BIOS file, not a game
-            o << (first ? "" : ",") << "\n {\"set\":" << json(set) << ",\"supported\":false,\"status\":"
+            begin();
+            o << "\"set\":" << json(set) << ",\"supported\":false,\"status\":"
               << json("unsupported") << ",\"zip\":" << json(p.string())
               << ",\"format\":" << json(sevenZip ? "7z archive" : "ZIP ROM set");
             if (k) {
@@ -240,12 +253,36 @@ std::string scanJson(const fs::path& gamesDir) {
                   << json(sevenZip ? "7z archives are not read yet; use the .zip ROM set"
                                    : "Not a game Zen1 recognises, or its hardware is not implemented yet");
             }
-            o << "}";
-            first = false;
+            add(p.string(), k != nullptr, set);
         }
     }
-    o << "\n]}\n";
-    return o.str();
+
+    // Collections: folders directly inside Games holding recognised games.
+    std::map<std::string, std::vector<collections::Member>> folders;
+    for (const auto& e : entries)
+        if (!e.path.empty())
+            if (auto f = collections::folderOf(gamesDir, e.path); !f.empty()) folders[f].push_back({e.set, e.recognised});
+    std::set<std::string> real;
+    for (const auto& [f, m] : folders)
+        if (collections::isCollection(f, m)) real.insert(f);
+
+    std::ostringstream out;
+    out << "{\"games_dir\":" << json(gamesDir.string()) << ",\"collections\":[";
+    bool firstC = true;
+    for (const auto& f : real) {
+        out << (firstC ? "" : ",") << json(f);
+        firstC = false;
+    }
+    out << "],\"games\":[";
+    bool first = true;
+    for (const auto& e : entries) {
+        std::string c = e.path.empty() ? std::string() : collections::folderOf(gamesDir, e.path);
+        if (!real.count(c)) c.clear();
+        out << (first ? "" : ",") << "\n {" << e.body << ",\"collection\":" << json(c) << "}";
+        first = false;
+    }
+    out << "\n]}\n";
+    return out.str();
 }
 
 }  // namespace zen1::engine
