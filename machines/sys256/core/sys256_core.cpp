@@ -29,6 +29,8 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
 #include <stdexcept>
@@ -54,35 +56,67 @@ namespace {
 using Button = PS2::CControllerInfo::BUTTON;
 
 // ---- video ----
+// Opens a headless OpenGL ES 3.2 target through EGL: surfaceless Mesa first (no window system
+// needed, GPU or software), then the default display. Returns "" or the reason it failed (and
+// leaves nothing open). With makeCurrent false it only proves the pieces can be created.
+std::string eglOpen(int w, int h, bool makeCurrent, EGLDisplay& display, EGLSurface& surface, EGLContext& context) {
+    display = EGL_NO_DISPLAY;
+    surface = EGL_NO_SURFACE;
+    context = EGL_NO_CONTEXT;
+    auto fail = [&](const std::string& why) {
+        if (context != EGL_NO_CONTEXT) eglDestroyContext(display, context);
+        if (surface != EGL_NO_SURFACE) eglDestroySurface(display, surface);
+        if (display != EGL_NO_DISPLAY) eglTerminate(display);
+        display = EGL_NO_DISPLAY;
+        surface = EGL_NO_SURFACE;
+        context = EGL_NO_CONTEXT;
+        char code[32];
+        std::snprintf(code, sizeof code, " (EGL error 0x%x)", static_cast<unsigned>(eglGetError()));
+        return why + code;
+    };
+    auto getPlatformDisplay =
+        reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
+    if (getPlatformDisplay) display = getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+    EGLint major = 0, minor = 0;
+    if (display == EGL_NO_DISPLAY || !eglInitialize(display, &major, &minor)) {
+        display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        if (display == EGL_NO_DISPLAY || !eglInitialize(display, &major, &minor)) {
+            display = EGL_NO_DISPLAY;
+            return fail("EGL is not available (no usable graphics driver)");
+        }
+    }
+    const EGLint configAttribs[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                                    EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+                                    EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE};
+    EGLConfig config;
+    EGLint count = 0;
+    if (!eglChooseConfig(display, configAttribs, &config, 1, &count) || count == 0)
+        return fail("no OpenGL ES 3 configuration through EGL");
+    const EGLint pbufferAttribs[] = {EGL_WIDTH, w, EGL_HEIGHT, h, EGL_NONE};
+    surface = eglCreatePbufferSurface(display, config, pbufferAttribs);
+    if (surface == EGL_NO_SURFACE) return fail("cannot create the off-screen surface");
+    eglBindAPI(EGL_OPENGL_ES_API);
+    const EGLint contextAttribs[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2, EGL_NONE};
+    context = eglCreateContext(display, config, EGL_NO_CONTEXT, contextAttribs);
+    if (context == EGL_NO_CONTEXT) return fail("cannot create an OpenGL ES 3.2 context");
+    if (makeCurrent && !eglMakeCurrent(display, surface, surface, context)) return fail("eglMakeCurrent failed");
+    return {};
+}
+
 class HeadlessGs : public CGSH_OpenGL {
 public:
     HeadlessGs(int w, int h) : w_(w), h_(h), pixels_(static_cast<size_t>(w) * h, 0xff000000u) {}
 
     void InitializeImpl() override {
-        display_ = EGL_NO_DISPLAY;
-        // Surfaceless first (no window system needed, GPU or software), then the default display.
-        auto getPlatformDisplay =
-            reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
-        if (getPlatformDisplay) display_ = getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
-        EGLint major = 0, minor = 0;
-        if (display_ == EGL_NO_DISPLAY || !eglInitialize(display_, &major, &minor)) {
-            display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-            if (!eglInitialize(display_, &major, &minor)) throw std::runtime_error("EGL is not available");
+        // Runs on Play!'s GS thread, where an exception has no handler and would abort the whole
+        // engine. The machine's constructor probes EGL first (eglOpen with no make-current), so a
+        // missing driver normally never gets here; if it still fails, say why and exit deliberately.
+        const std::string err = eglOpen(w_, h_, true, display_, surface_, context_);
+        if (!err.empty()) {
+            std::fprintf(stderr, "zen1-engine: System 256 graphics could not start: %s\n", err.c_str());
+            std::fflush(stderr);
+            std::_Exit(3);
         }
-        const EGLint configAttribs[] = {EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
-                                        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
-                                        EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE};
-        EGLConfig config;
-        EGLint count = 0;
-        if (!eglChooseConfig(display_, configAttribs, &config, 1, &count) || count == 0)
-            throw std::runtime_error("no OpenGL ES 3 configuration through EGL");
-        const EGLint pbufferAttribs[] = {EGL_WIDTH, w_, EGL_HEIGHT, h_, EGL_NONE};
-        surface_ = eglCreatePbufferSurface(display_, config, pbufferAttribs);
-        eglBindAPI(EGL_OPENGL_ES_API);
-        const EGLint contextAttribs[] = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2, EGL_NONE};
-        context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, contextAttribs);
-        if (context_ == EGL_NO_CONTEXT) throw std::runtime_error("cannot create an OpenGL ES 3.2 context");
-        if (!eglMakeCurrent(display_, surface_, surface_, context_)) throw std::runtime_error("eglMakeCurrent failed");
         renderer_ = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
         PRESENTATION_PARAMS p;
         p.windowWidth = static_cast<unsigned int>(w_);
@@ -218,6 +252,15 @@ class Sys256Machine : public emu::Machine {
 public:
     explicit Sys256Machine(const CoreConfig& cfg) : cfg_(cfg) {
         frame_.assign(static_cast<size_t>(cfg.width) * cfg.height, 0xff000000u);
+        {   // Fail here, with the reason, if the graphics cannot work: this is the calling thread, so
+            // createCore reports it and the engine exits normally instead of aborting on the GS thread.
+            EGLDisplay d; EGLSurface su; EGLContext cx;
+            const std::string err = eglOpen(cfg.width, cfg.height, false, d, su, cx);
+            if (!err.empty()) throw std::runtime_error("graphics could not start: " + err);
+            eglDestroyContext(d, cx);
+            eglDestroySurface(d, su);
+            eglTerminate(d);
+        }
         vm_.Initialize();
         auto& config = CAppConfig::GetInstance();
         config.SetPreferencePath(PREF_PS2_ARCADEROMS_DIRECTORY, cfg.romDir);

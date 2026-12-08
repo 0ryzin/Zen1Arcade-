@@ -8,6 +8,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <sys/wait.h>
+#include <unistd.h>
 
 using namespace zen1;
 
@@ -27,6 +29,24 @@ TEST("System 256: Super Dragon Ball Z is a supported game, and says which files 
     CHECK(emu::createMachine("superdbz", dir, &err) == nullptr);
     CHECK(err.find("db1.chd") != std::string::npos);
     std::filesystem::remove_all(dir);
+}
+
+// Runs before the booting test: EGL, once loaded in this process, ignores the broken-driver setting.
+TEST("System 256 (real files, optional): with no usable graphics driver the machine reports why instead of aborting the engine") {
+    const char* dir = std::getenv("ZEN1_SYS256_ROMS");
+    if (!dir) return;
+    const pid_t pid = fork();  // a child, so a crash (the bug this guards against: SIGABRT) is visible as a signal
+    if (pid == 0) {
+        setenv("__EGL_VENDOR_LIBRARY_FILENAMES", "/nonexistent", 1);
+        setenv("EGL_PLATFORM", "none", 1);
+        std::string err;
+        auto m = emu::createMachine("superdbz", dir, &err);
+        _exit(!m && err.find("graphics could not start") != std::string::npos ? 0 : 1);
+    }
+    int status = 0;
+    waitpid(pid, &status, 0);
+    CHECK(WIFEXITED(status));
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
 TEST("System 256 (real files, optional): Super Dragon Ball Z boots in lockstep with Zen1's frames, with picture and sound") {
