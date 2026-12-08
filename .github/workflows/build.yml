@@ -523,6 +523,7 @@ jobs:
             --executable AppDir/usr/bin/zen1-engine \
             --desktop-file packaging/zen1-arcade.desktop \
             --icon-file packaging/zen1-arcade.png \
+            --exclude-library 'libGLESv2.so*' --exclude-library 'libEGL.so*' \
             --plugin qt --output appimage
           mv Zen1_Arcade-*.AppImage Zen1Arcade-x86_64.AppImage
           ls -la Zen1Arcade-x86_64.AppImage
@@ -547,6 +548,8 @@ jobs:
           LD_LIBRARY_PATH=squashfs-root/usr/lib squashfs-root/usr/bin/zen1-engine \
             --cps1-selftest --windowed --size 1280x1024 --frames 30
           ldd squashfs-root/usr/bin/zen1-engine | grep -i sdl3
+          # Graphics driver libraries come from the user's system (System 256 renders through them).
+          if ls squashfs-root/usr/lib | grep -E '^lib(GLESv2|EGL|GL|GLX|GLdispatch)\.so'; then echo "driver library bundled"; exit 1; fi
 
       - name: Publish development build
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
