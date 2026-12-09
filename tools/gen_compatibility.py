@@ -145,6 +145,15 @@ CONSOLES = [
      "AstroCart maths unit", "Not verified", "Not verified", "Not verified",
      "BIOS optional (BIOS/Atari 7800/7800 BIOS (U).rom shows the Atari logo). POKEY and BupChip sound are "
      "mixed in for the cartridges that carry them. Save states (F5/F9)."),
+    ("Sony PlayStation 2", ".iso (checked: SYSTEM.CNF with BOOT2)", "Play! (the System 256 core; Linux builds)",
+     "Yes: Super Dragon Ball Z (Europe, SLES-54161): boot logos, menus, 3D intro movie and battles (Mesa software GL)",
+     "Yes: same game, in-game music and effects; 50 Hz PAL timing (one emulated frame per Zen1 frame)",
+     "Yes: same game, menus, character select and battles driven by the cabinet stick and buttons (scripted)",
+     "Partly: Super Dragon Ball Z reaches and plays battles in scripted runs; not yet played by a person, not on "
+     "the Steam Deck",
+     "Play!'s built-in BIOS: no BIOS file needed. Memory cards in Saves/PS2/MemoryCards. Save states (F5/F9). "
+     "Stick = D-pad and left analogue stick. Per-game button layouts and two-button combinations "
+     "(docs/PS2.md). Only Super Dragon Ball Z has been tried; other discs may not boot or play."),
 ]
 DETECTED = [
     ("Nintendo Switch", ".nsp, .xci", "Recognised from their headers and names only; nothing is decrypted or run. "
@@ -160,8 +169,9 @@ def consoles_section():
     print("**implemented**, its files are **recognised** and its core **loads** cartridges")
     print("(tests/test_consoles.cpp runs each core). The columns after that are only Yes with")
     print("evidence from freely available test or homebrew cartridges (tools/console_smoke.sh,")
-    print("run in CI; screenshots in each build's `console-tests.zip`). No commercial game has")
-    print("been played on Zen1 yet, and nothing has been tried on the Steam Deck or the cabinet.\n")
+    print("run in CI; screenshots in each build's `console-tests.zip`), except PlayStation 2, which")
+    print("was checked with the user's own Super Dragon Ball Z disc image. No game has been played by a")
+    print("person on Zen1's consoles yet, and nothing has been tried on the Steam Deck or the cabinet.\n")
     print("| System | Files | Core | Picture | Sound | Panel input | Playable game | Notes |")
     print("|---|---|---|---|---|---|---|---|")
     for row in CONSOLES:
@@ -179,7 +189,10 @@ def consoles_section():
                               ("Nintendo 64 (hold HP: stick = C buttons)", "L, R, (C)", "B, A, Z"),
                               ("Atari 2600", "Fire, Fire, Select", "Fire, Fire, Select"),
                               ("Atari 7800", "1, 2, Select", "1, 2, Select"),
-                              ("PC Engine CD", "II, I, Select", "II, I, Select")):
+                              ("PC Engine CD", "II, I, Select", "II, I, Select"),
+                              ("PlayStation 2 (stick = D-pad + left stick, coin = Select; combinations: 2+5 = L1, "
+                               "3+6 = L2; Super Dragon Ball Z: 3+6 = L2 only, 1+2 = the game's own throw)",
+                               "Square, Triangle, R1", "Cross, Circle, R2")):
         print(f"| {sys_} | {top} | {bottom} |")
     print()
     print("Recognised, not playable (the library shows them with the reason):\n")

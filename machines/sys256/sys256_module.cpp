@@ -191,4 +191,26 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
     return createCore(cfg, error);
 }
 
+std::unique_ptr<emu::Machine> createPs2Disc(const std::filesystem::path& image, const std::filesystem::path& saves,
+                                            const std::array<emu::ps2::Profile, 2>& pads, std::string* error) {
+    namespace fs = std::filesystem;
+    std::string why;
+    const auto disc = emu::ps2::readDisc(image, &why);
+    if (!disc) {
+        if (error) *error = why;
+        return nullptr;
+    }
+    std::error_code ec;
+    CoreConfig cfg;
+    cfg.discImage = fs::absolute(image, ec);
+    cfg.title = disc->serial.empty() ? image.stem().string() : disc->serial;
+    // The disc's own video mode. A PAL game that offers 60 Hz (PAL60) in its menu should be left
+    // at 50 Hz: Zen1 paces the core by this rate.
+    cfg.refreshHz = disc->videoMode == "PAL" ? 50.0 : 59.94;
+    cfg.settingsDir = saves / "PS2";
+    cfg.memoryCardDir = saves / "PS2" / "MemoryCards";
+    cfg.pads = pads;
+    return createCore(cfg, error);
+}
+
 }  // namespace zen1::sys256

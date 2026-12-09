@@ -8,6 +8,9 @@
 #pragma once
 
 #include "zen1/emu/machine.hpp"
+#include "zen1/emu/ps2.hpp"
+
+#include <array>
 
 #include <cstdint>
 #include <filesystem>
@@ -66,6 +69,10 @@ std::string titleFromFileName(const std::string& stem);
 // Registers the file behind a console set id (the engine's --rom option).
 void registerRom(const std::string& set, const std::filesystem::path& file);
 std::optional<std::filesystem::path> registeredRom(const std::string& set);
+
+// PlayStation 2: how the cabinet drives each player's virtual pad (set by the engine from the
+// game's settings before create()).
+void setPs2Pads(const std::array<emu::ps2::Profile, 2>& pads);
 
 std::unique_ptr<emu::Machine> create(const std::string& set, std::string* error);
 

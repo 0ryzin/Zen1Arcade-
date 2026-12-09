@@ -7,6 +7,7 @@
 #include "zen1/collections.hpp"
 #include "zen1/emu/games.hpp"
 #include "zen1/emu/known_games.hpp"
+#include "zen1/emu/ps2.hpp"
 #include "zen1/emu/roms.hpp"
 
 #include <algorithm>
@@ -193,15 +194,27 @@ std::string scanJson(const fs::path& gamesDir) {
                 // A system that needs the user's BIOS is listed as incomplete
                 // (with the files to add) until they are in the BIOS folder.
                 const auto missingBios = real->implemented ? consoles::missingBios(*real) : std::vector<std::string>{};
-                const char* status = !real->implemented ? "unsupported" : missingBios.empty() ? "ready" : "incomplete";
+                // A PS2 disc image is checked (SYSTEM.CNF) and named from its serial when Zen1 knows it.
+                std::string discReason, discSerial, year, maker = real->manufacturer;
+                if (real->id == "ps2") {
+                    if (const auto disc = emu::ps2::readDisc(p, &discReason)) {
+                        discSerial = disc->serial;
+                        if (const auto* kd = emu::ps2::findKnownDisc(disc->serial)) {
+                            year = kd->year;
+                            maker = kd->publisher;
+                        }
+                    }
+                }
+                const bool usable = real->implemented && discReason.empty();
+                const char* status = !usable ? "unsupported" : missingBios.empty() ? "ready" : "incomplete";
                 begin();
                 o << "\"set\":" << json(consoles::setIdFor(*real, p))
-                  << ",\"supported\":" << (real->implemented ? "true" : "false")
+                  << ",\"supported\":" << (usable ? "true" : "false")
                   << ",\"status\":" << json(status) << ",\"zip\":" << json(p.string())
                   << ",\"rom\":" << json(p.string()) << ",\"console\":" << json(real->id)
                   << ",\"title\":" << json(consoles::titleFromFileName(inner)) << ",\"romName\":" << json(inner)
-                  << ",\"year\":\"\""
-                  << ",\"manufacturer\":" << json(real->manufacturer) << ",\"system\":" << json(real->name)
+                  << ",\"year\":" << json(year)
+                  << ",\"manufacturer\":" << json(maker) << ",\"system\":" << json(real->name)
                   << ",\"players\":" << real->players << ",\"buttons\":" << buttons << ",\"rotation\":0"
                   << ",\"joystick\":\"8-way\",\"format\":" << json(real->format) << ",\"core\":" << json(real->core)
                   << ",\"bios\":\"\",\"missing\":[";
@@ -209,7 +222,9 @@ std::string scanJson(const fs::path& gamesDir) {
                 o << "],\"buttonNames\":[";
                 for (size_t i = 0; i < real->buttonNames.size(); ++i) o << (i ? "," : "") << json(real->buttonNames[i]);
                 o << "]";
+                if (!discSerial.empty()) o << ",\"serial\":" << json(discSerial);
                 if (!real->implemented) o << ",\"reason\":" << json(real->reason);
+                else if (!discReason.empty()) o << ",\"reason\":" << json(discReason);
                 add(p.string(), true, consoles::setIdFor(*real, p));
                 continue;
             }

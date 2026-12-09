@@ -7,6 +7,9 @@
 #pragma once
 
 #include "zen1/emu/machine.hpp"
+#include "zen1/emu/ps2.hpp"
+
+#include <array>
 
 #include <filesystem>
 #include <memory>
@@ -25,6 +28,14 @@ struct CoreConfig {
     std::string boot;        // e.g. "ac0:DBALOAD"
     int eeScaleNum = 1, eeScaleDen = 1;
     int width = 640, height = 480;
+    // PlayStation 2 disc mode: when set, the core boots this disc image (ISO, CHD, CSO...) as a
+    // PS2 console with Play!'s built-in BIOS, and the arcade fields above are ignored.
+    std::filesystem::path discImage;
+    double refreshHz = 59.94;  // 50.0 for PAL discs
+    // Disc mode: how each player's cabinet controls drive the virtual DualShock 2, and the folder
+    // that holds the memory cards (mc0, mc1 as Play! directories).
+    std::array<emu::ps2::Profile, 2> pads{emu::ps2::defaultProfile(), emu::ps2::defaultProfile()};
+    std::filesystem::path memoryCardDir;
     // Where Play!'s own settings file goes (it is created on first use).
     std::filesystem::path settingsDir;
 };

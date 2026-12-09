@@ -22,6 +22,7 @@
 #include <iterator>
 #include "zen1/display_plan.hpp"
 #include "zen1/emu/games.hpp"
+#include "zen1/emu/ps2.hpp"
 #include "zen1/input/calibration.hpp"
 #include "zen1/log.hpp"
 #include "zen1/settings.hpp"
@@ -410,6 +411,29 @@ int main(int argc, char** argv) {
         }
         if (opt.game.empty()) opt.game = consoles::setIdFor(*sys, opt.rom);
         consoles::registerRom(opt.game, opt.rom);
+        if (sys->id == "ps2") {
+            // The disc's default layout, then Configurations/games/<set>.toml [ps2] for each player.
+            const auto disc = emu::ps2::readDisc(opt.rom);
+            Settings game;
+            game.load(paths.configs() / "games" / (opt.game + ".toml"));
+            std::array<emu::ps2::Profile, 2> pads;
+            std::vector<std::string> problems;
+            for (int pl = 0; pl < 2; ++pl) {
+                pads[static_cast<size_t>(pl)] = emu::ps2::defaultProfileFor(disc ? disc->serial : "");
+                emu::ps2::applySettings(pads[static_cast<size_t>(pl)], game, pl, &problems);
+            }
+            for (const auto& pr : problems) log::warn("ps2 controls: " + pr + " (ignored)");
+            for (int pl = 0; pl < 2; ++pl) {
+                const auto& p = pads[static_cast<size_t>(pl)];
+                std::string line = "ps2 controls P" + std::to_string(pl + 1) + ":";
+                for (int b = 0; b < 6; ++b)
+                    line += std::string(" ") + std::to_string(b + 1) + "=" + emu::ps2::padLabel(p.button[static_cast<size_t>(b)]);
+                line += ", combos " + (p.combos.empty() ? std::string("none") : emu::ps2::combosToString(p.combos)) +
+                        " (window " + std::to_string(p.comboWindow) + " frames), stick = D-pad + left stick";
+                log::info(line);
+            }
+            consoles::setPs2Pads(pads);
+        }
     }
 
     if (opt.mode == Mode::RomFiles) {

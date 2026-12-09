@@ -646,8 +646,9 @@ anywhere in `Games` by their extension, also inside a `.zip`. Every listed syste
 **implemented**, its files are **recognised** and its core **loads** cartridges
 (tests/test_consoles.cpp runs each core). The columns after that are only Yes with
 evidence from freely available test or homebrew cartridges (tools/console_smoke.sh,
-run in CI; screenshots in each build's `console-tests.zip`). No commercial game has
-been played on Zen1 yet, and nothing has been tried on the Steam Deck or the cabinet.
+run in CI; screenshots in each build's `console-tests.zip`), except PlayStation 2, which
+was checked with the user's own Super Dragon Ball Z disc image. No game has been played by a
+person on Zen1's consoles yet, and nothing has been tried on the Steam Deck or the cabinet.
 
 | System | Files | Core | Picture | Sound | Panel input | Playable game | Notes |
 |---|---|---|---|---|---|---|---|
@@ -666,6 +667,7 @@ been played on Zen1 yet, and nothing has been tried on the Steam Deck or the cab
 | PC Engine CD / TurboGrafx-CD | .cue, .chd in a folder named PC Engine / PCE / TurboGrafx / TG16 | ares | Not verified (needs a System Card, which is not available to the tests) | Not verified | Not verified | Not verified | Needs the user's System Card (syscard3.pce) in BIOS/PC Engine CD. CD audio and ADPCM are emulated by ares; backup RAM is saved. |
 | Atari 2600 | .a26, .zip | ares | Yes: Zen1's own test cartridge (the TIA palette as colour bars) | Yes: its steady tone | Yes: the bars change while Fire is held | Not verified | Joystick, Fire (any of the first two buttons in a row), Select on the third; the player button is the console's Reset switch. Save states (F5/F9). |
 | Atari 7800 | .a78, .zip | ProSystem | Yes: a 7800basic sample (text); the homebrew Spacewar 7800 shows its own message that it needs the AstroCart maths unit | Not verified | Not verified | Not verified | BIOS optional (BIOS/Atari 7800/7800 BIOS (U).rom shows the Atari logo). POKEY and BupChip sound are mixed in for the cartridges that carry them. Save states (F5/F9). |
+| Sony PlayStation 2 | .iso (checked: SYSTEM.CNF with BOOT2) | Play! (the System 256 core; Linux builds) | Yes: Super Dragon Ball Z (Europe, SLES-54161): boot logos, menus, 3D intro movie and battles (Mesa software GL) | Yes: same game, in-game music and effects; 50 Hz PAL timing (one emulated frame per Zen1 frame) | Yes: same game, menus, character select and battles driven by the cabinet stick and buttons (scripted) | Partly: Super Dragon Ball Z reaches and plays battles in scripted runs; not yet played by a person, not on the Steam Deck | Play!'s built-in BIOS: no BIOS file needed. Memory cards in Saves/PS2/MemoryCards. Save states (F5/F9). Stick = D-pad and left analogue stick. Per-game button layouts and two-button combinations (docs/PS2.md). Only Super Dragon Ball Z has been tried; other discs may not boot or play. |
 
 Panel layouts (top row LP MP HP / bottom row LK MK HK; the player button is Start):
 
@@ -681,6 +683,7 @@ Panel layouts (top row LP MP HP / bottom row LK MK HK; the player button is Star
 | Atari 2600 | Fire, Fire, Select | Fire, Fire, Select |
 | Atari 7800 | 1, 2, Select | 1, 2, Select |
 | PC Engine CD | II, I, Select | II, I, Select |
+| PlayStation 2 (stick = D-pad + left stick, coin = Select; combinations: 2+5 = L1, 3+6 = L2; Super Dragon Ball Z: 3+6 = L2 only, 1+2 = the game's own throw) | Square, Triangle, R1 | Cross, Circle, R2 |
 
 Recognised, not playable (the library shows them with the reason):
 

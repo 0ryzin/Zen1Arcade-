@@ -619,6 +619,7 @@ void Backend::downloadNext() {
             {QStringLiteral("a2600"), QStringLiteral("Atari_-_2600")},
             {QStringLiteral("a7800"), QStringLiteral("Atari_-_7800")},
             {QStringLiteral("32x"), QStringLiteral("Sega_-_32X")},
+            {QStringLiteral("ps2"), QStringLiteral("Sony_-_PlayStation_2")},
         };
         static const QMap<QString, QString> kinds = {{QStringLiteral("flyers"), QStringLiteral("Named_Boxarts")},
                                                      {QStringLiteral("titles"), QStringLiteral("Named_Titles")},

@@ -12,6 +12,7 @@
 #include "sys256_core.hpp"
 
 #include "PS2VM.h"
+#include "ee/PS2OS.h"
 #include "PS2VM_Preferences.h"
 #include "AppConfig.h"
 #include "ControllerInfo.h"
@@ -21,6 +22,8 @@
 #include "ui_shared/ArcadeDefinition.h"
 #include "ui_shared/arcadedrivers/NamcoSys246Driver.h"
 #include "iop/namco_sys246/Iop_NamcoSys246.h"
+
+#include <unistd.h>
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -32,6 +35,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <future>
+#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #include <vector>
@@ -206,11 +212,43 @@ public:
         std::lock_guard<std::mutex> lk(m_);
         in_ = in;
     }
+    // PS2 console mode: the pads as translated by the machine (once per Zen1 frame).
+    void setConsole(const std::array<emu::ps2::PadState, 2>& pads) {
+        std::lock_guard<std::mutex> lk(m_);
+        console_ = true;
+        pads_ = pads;
+    }
     void Update(uint8* ram) override {
         emu::CabinetInput in;
+        bool console = false;
+        std::array<emu::ps2::PadState, 2> pads;
         {
             std::lock_guard<std::mutex> lk(m_);
             in = in_;
+            console = console_;
+            pads = pads_;
+        }
+        if (console) {
+            using emu::ps2::Pad;
+            using CI = PS2::CControllerInfo;
+            static const std::pair<Pad, CI::BUTTON> kButtons[] = {
+                {Pad::Cross, CI::CROSS}, {Pad::Circle, CI::CIRCLE}, {Pad::Square, CI::SQUARE}, {Pad::Triangle, CI::TRIANGLE},
+                {Pad::L1, CI::L1},       {Pad::L2, CI::L2},         {Pad::R1, CI::R1},         {Pad::R2, CI::R2},
+                {Pad::L3, CI::L3},       {Pad::R3, CI::R3},         {Pad::Select, CI::SELECT}, {Pad::Start, CI::START}};
+            for (auto* listener : m_interfaces)
+                for (unsigned int pad = 0; pad < 2; ++pad) {
+                    const auto& p = pads[pad];
+                    listener->SetButtonState(pad, CI::DPAD_UP, p.up, ram);
+                    listener->SetButtonState(pad, CI::DPAD_DOWN, p.down, ram);
+                    listener->SetButtonState(pad, CI::DPAD_LEFT, p.left, ram);
+                    listener->SetButtonState(pad, CI::DPAD_RIGHT, p.right, ram);
+                    for (const auto& [from, to] : kButtons) listener->SetButtonState(pad, to, p[from], ram);
+                    listener->SetAxisState(pad, CI::ANALOG_LEFT_X, p.lx, ram);
+                    listener->SetAxisState(pad, CI::ANALOG_LEFT_Y, p.ly, ram);
+                    listener->SetAxisState(pad, CI::ANALOG_RIGHT_X, 0x80, ram);
+                    listener->SetAxisState(pad, CI::ANALOG_RIGHT_Y, 0x80, ram);
+                }
+            return;
         }
         // A coin is counted on the press (the JVS coin counter, one shared chute).
         int coins = 0;
@@ -245,12 +283,15 @@ private:
     std::mutex m_;
     emu::CabinetInput in_{};
     bool lastCoin_[2] = {false, false};
+    bool console_ = false;
+    std::array<emu::ps2::PadState, 2> pads_{};
 };
 
 // ---- the machine ----
 class Sys256Machine : public emu::Machine {
 public:
-    explicit Sys256Machine(const CoreConfig& cfg) : cfg_(cfg) {
+    explicit Sys256Machine(const CoreConfig& cfg)
+        : cfg_(cfg), translators_{emu::ps2::Translator(cfg.pads[0]), emu::ps2::Translator(cfg.pads[1])} {
         frame_.assign(static_cast<size_t>(cfg.width) * cfg.height, 0xff000000u);
         {   // Fail here, with the reason, if the graphics cannot work: this is the calling thread, so
             // createCore reports it and the engine exits normally instead of aborting on the GS thread.
@@ -264,6 +305,13 @@ public:
         vm_.Initialize();
         auto& config = CAppConfig::GetInstance();
         config.SetPreferencePath(PREF_PS2_ARCADEROMS_DIRECTORY, cfg.romDir);
+        if (!cfg.memoryCardDir.empty()) {  // disc mode: memory cards in Zen1's Saves folder
+            std::error_code ec;
+            std::filesystem::create_directories(cfg.memoryCardDir / "mc0", ec);
+            std::filesystem::create_directories(cfg.memoryCardDir / "mc1", ec);
+            config.SetPreferencePath(PREF_PS2_MC0_DIRECTORY, cfg.memoryCardDir / "mc0");
+            config.SetPreferencePath(PREF_PS2_MC1_DIRECTORY, cfg.memoryCardDir / "mc1");
+        }
         config.SetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE, false);  // Zen1 paces the frames
         vm_.ReloadFrameRateLimit();
         vm_.CreateGSHandler([this] {
@@ -306,7 +354,7 @@ public:
         v.width = cfg_.width;
         v.height = cfg_.height;
         v.aspect = 4.0 / 3.0;
-        v.refreshHz = 59.94;
+        v.refreshHz = cfg_.refreshHz;
         return v;
     }
     int audioSampleRate() const override { return 44100; }
@@ -327,7 +375,12 @@ public:
     }
 
     void setInput(const emu::CabinetInput& in) override {
-        if (pad_) pad_->set(in);
+        if (!pad_) return;
+        if (cfg_.discImage.empty()) {
+            pad_->set(in);
+            return;
+        }
+        pad_->setConsole({translators_[0].step(in.player[0]), translators_[1].step(in.player[1])});
     }
 
     void runFrame() override {
@@ -343,6 +396,35 @@ public:
 
     const std::uint32_t* frame() const override { return frame_.data(); }
 
+    // Save states (PS2 disc mode): Play!'s own state format, through a file it writes on its
+    // emulation thread. That thread is held at a vertical blank, so the request is queued and the
+    // core let through one frame, at whose start it is handled.
+    std::vector<std::uint8_t> saveState() override {
+        if (cfg_.discImage.empty()) return {};
+        const auto tmp = stateTempFile();
+        auto done = vm_.SaveState(tmp);
+        if (!throughMailbox(done) || !done.get()) return {};
+        std::ifstream f(tmp, std::ios::binary);
+        std::vector<std::uint8_t> d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        std::error_code ec;
+        std::filesystem::remove(tmp, ec);
+        return d;
+    }
+    bool loadState(const std::vector<std::uint8_t>& d) override {
+        if (cfg_.discImage.empty() || d.empty()) return false;
+        const auto tmp = stateTempFile();
+        {
+            std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+            f.write(reinterpret_cast<const char*>(d.data()), static_cast<std::streamsize>(d.size()));
+            if (!f) return false;
+        }
+        auto done = vm_.LoadState(tmp);
+        const bool ok = throughMailbox(done) && done.get();
+        std::error_code ec;
+        std::filesystem::remove(tmp, ec);
+        return ok;
+    }
+
     void takeAudio(std::vector<std::int16_t>& out) override {
         if (sound_) sound_->take(out);
     }
@@ -350,6 +432,14 @@ public:
 private:
     void boot() {
         vm_.Pause();
+        if (!cfg_.discImage.empty()) {  // PS2 console disc
+            CAppConfig::GetInstance().SetPreferencePath(PREF_PS2_CDROM0_PATH, cfg_.discImage);
+            vm_.CDROM0_SyncPath();
+            vm_.Reset();
+            vm_.m_ee->m_os->BootFromCDROM();
+            vm_.Resume();
+            return;
+        }
         vm_.Reset(PS2::EE_EXT_RAM_SIZE, PS2::IOP_EXT_RAM_SIZE);
         ARCADE_MACHINE_DEF def;
         def.id = cfg_.set;
@@ -367,6 +457,23 @@ private:
     }
 
     // Core thread, at every vertical blank.
+    std::filesystem::path stateTempFile() const {
+        std::error_code ec;
+        return std::filesystem::temp_directory_path(ec) / ("zen1-ps2-state-" + std::to_string(::getpid()) + ".tmp");
+    }
+    // Lets the held emulation thread run until `f` is ready (a few frames at most).
+    bool throughMailbox(std::future<bool>& f) {
+        for (int i = 0; i < 50; ++i) {
+            {
+                std::lock_guard<std::mutex> lk(gate_);
+                allowed_ = std::max(allowed_, done_ + 1);
+            }
+            gateCv_.notify_all();
+            if (f.wait_for(std::chrono::milliseconds(100)) == std::future_status::ready) return true;
+        }
+        return false;
+    }
+
     void onVblank() {
         std::unique_lock<std::mutex> lk(gate_);
         ++done_;
@@ -375,6 +482,7 @@ private:
     }
 
     CoreConfig cfg_;
+    std::array<emu::ps2::Translator, 2> translators_;
     CPS2VM vm_;
     HeadlessGs* gs_ = nullptr;     // owned by the VM
     CabinetPad* pad_ = nullptr;    // owned by the VM

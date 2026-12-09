@@ -4,6 +4,9 @@
 #include "cores.hpp"
 #include "ares_machine.hpp"
 #include "zen1/emu/zip.hpp"
+#ifdef ZEN1_HAVE_SYS256
+#include "sys256.hpp"
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -77,6 +80,18 @@ std::vector<System> makeSystems() {
         c.biosFolder = "PC Engine CD";
         c.biosFiles = {"syscard3.pce|System Card 3.0.pce|syscard3.0.pce|syscard2.pce|syscard1.pce"};
         add(c);
+    }
+    {
+        // PlayStation 2 disc images, run on Play!'s PS2 core inside Zen1's engine (the same core as
+        // Namco System 256). Built only with ZEN1_WITH_SYS256 (Linux, EGL + OpenGL ES 3.2).
+        System p{"ps2", "Sony PlayStation 2", "Sony", {".iso"}, 2, {"SQUARE", "TRIANGLE", "R1", "CROSS", "CIRCLE", "R2"},
+                 "PS2 DVD image (.iso)", "Play! (Jean-Philip Desjardins) PS2 core, built into Zen1",
+#ifdef ZEN1_HAVE_SYS256
+                 true, ""};
+#else
+                 false, "This Zen1 build has no PlayStation 2 core (it comes with the System 256 machine, Linux builds)"};
+#endif
+        add(p);
     }
     // Recognised so the library can explain them; not playable in Zen1 yet.
     add({"a7800", "Atari 7800", "Atari", {".a78"}, 2, {"1", "2", "Select", "1", "2", "Select"},
@@ -229,7 +244,7 @@ std::optional<RomImage> readRom(const fs::path& file, const System** system, std
         }
     } else {
         sys = systemForFile(file);
-        if (sys && sys->id == "pcecd") {  // a disc: ares reads it from the file itself
+        if (sys && (sys->id == "pcecd" || sys->id == "ps2")) {  // a disc: the core reads it from the file itself
             img.fileName = file.filename().string();
             if (system) *system = sys;
             return img;
@@ -319,6 +334,12 @@ void registerRom(const std::string& set, const fs::path& file) {
     roms()[set] = file;
 }
 
+std::array<emu::ps2::Profile, 2>& ps2Pads() {
+    static std::array<emu::ps2::Profile, 2> p{emu::ps2::defaultProfile(), emu::ps2::defaultProfile()};
+    return p;
+}
+void setPs2Pads(const std::array<emu::ps2::Profile, 2>& pads) { ps2Pads() = pads; }
+
 std::optional<fs::path> registeredRom(const std::string& set) {
     std::lock_guard<std::mutex> l(romsMutex());
     const auto it = roms().find(set);
@@ -338,6 +359,14 @@ std::unique_ptr<emu::Machine> create(const std::string& set, std::string* error)
     if (!sys->implemented) {
         if (error) *error = sys->reason;
         return nullptr;
+    }
+    if (sys->id == "ps2") {
+#ifdef ZEN1_HAVE_SYS256
+        return sys256::createPs2Disc(*file, savesDir(), ps2Pads(), error);
+#else
+        if (error) *error = sys->reason;
+        return nullptr;
+#endif
     }
     const auto* d = img->data.data();
     const auto n = img->data.size();

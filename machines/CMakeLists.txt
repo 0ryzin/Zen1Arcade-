@@ -20,5 +20,8 @@ target_link_libraries(zen1_machines PUBLIC zen1::emu zen1_cps1 zen1_pacman zen1_
 if(ZEN1_WITH_SYS256)
     target_link_libraries(zen1_machines PUBLIC zen1_sys256)
     target_compile_definitions(zen1_machines PRIVATE ZEN1_HAVE_SYS256=1)
+    # PlayStation 2 discs are a console system that runs on the same core.
+    target_link_libraries(zen1_consoles PUBLIC zen1_sys256)
+    target_compile_definitions(zen1_consoles PRIVATE ZEN1_HAVE_SYS256=1)
 endif()
 add_library(zen1::machines ALIAS zen1_machines)
