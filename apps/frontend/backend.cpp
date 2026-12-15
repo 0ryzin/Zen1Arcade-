@@ -689,6 +689,7 @@ ArtSources Backend::artworkSources() const {
     pick(s.console, "artwork.console_source");
     pick(s.consoleMirror, "artwork.mirror_source");
     pick(s.dat, "artwork.dat_source");
+    pick(s.arcadeNames, "artwork.arcade_names_source");
     return s;
 }
 
@@ -718,6 +719,7 @@ void Backend::startArtworkDownload(bool userRequested) {
             zen1::artwork::datSystemName(console.toStdString()).empty())
             continue;
         if (resolveConsoleNames(console) || seen.contains(console)) continue;
+        if (!ledger_.due(("list-" + console).toStdString(), "dat", QDateTime::currentSecsSinceEpoch(), userRequested)) continue;
         seen << console;
         ArtJob j;
         j.dat = true;
@@ -727,6 +729,26 @@ void Backend::startArtworkDownload(bool userRequested) {
         j.key = j.set = console;
         dats << j;
     }
+    // Arcade games: libretro's "MAME" pictures are named after MAME's descriptions; a name list gives them by set.
+    bool arcadeUnnamed = false;
+    for (const auto& v : games_) {
+        const QVariantMap g = v.toMap();
+        if (g.contains(QStringLiteral("console")) || (!g.contains(QStringLiteral("year")) && g.value(QStringLiteral("status")).toString() == QStringLiteral("unsupported")))
+            continue;
+        if (registeredName(artKey(g.value(QStringLiteral("set")).toString())).isEmpty()) arcadeUnnamed = true;
+    }
+    if (arcadeUnnamed && !resolveArcadeNames() &&
+        ledger_.due("list-arcade", "dat", QDateTime::currentSecsSinceEpoch(), userRequested)) {
+        ArtJob j;
+        j.dat = true;
+        j.datConsole = QStringLiteral("arcade");
+        j.datName = QStringLiteral("arcade");
+        j.datFile = arcadeNamesFile();
+        j.key = j.set = QStringLiteral("arcade");
+        dats << j;
+    }
+    artworkDatTried_.clear();
+    for (const auto& d : dats) artworkDatTried_ << d.datConsole;
     artworkPhase_ = dats.isEmpty() ? 2 : 1;
     if (dats.isEmpty()) return runArtworkPictures();
     artworkStatus_ = QStringLiteral("Identifying games (No-Intro lists)");
@@ -792,6 +814,10 @@ void Backend::runArtworkPictures() {
             j.set = set;
             j.kind = kind;
             j.title = g.value(QStringLiteral("title")).toString();
+            if (console.isEmpty()) {  // arcade: MAME's description names libretro's picture; else our own title
+                const QString d = registeredName(key);
+                if (!d.isEmpty()) j.title = d;
+            }
             j.name = name;
             j.arcade = console.isEmpty();
             j.system = console.isEmpty() ? QStringLiteral("MAME") : system;
@@ -826,6 +852,13 @@ void Backend::artworkRunFinished(const ArtReport& r) {
                                             QStringLiteral("pce"), QStringLiteral("gba"), QStringLiteral("n64"), QStringLiteral("a2600"),
                                             QStringLiteral("a7800"), QStringLiteral("32x"), QStringLiteral("ps2")})
             resolveConsoleNames(c);
+        const qint64 now = QDateTime::currentSecsSinceEpoch();
+        const auto why = r.worst == zen1::artwork::Outcome::Saved ? zen1::artwork::Outcome::NotFound : r.worst;
+        if (!QFileInfo(arcadeNamesFile()).exists()) ledger_.record("list-arcade", "dat", why, "libretro-database", "name list not available", now);
+        else { ledger_.clear("list-arcade", "dat"); resolveArcadeNames(); }
+        for (const QString& c : artworkDatTried_)  // a console's list that is still missing: not asked again at once
+            if (c != QStringLiteral("arcade") && !QFileInfo(dataRoot_ + QStringLiteral("/Metadata/no-intro/") + c + QStringLiteral(".dat")).exists())
+                ledger_.record(("list-" + c).toStdString(), "dat", why, "libretro-database", "name list not available", now);
         artworkDatProblem_ = r.anyProblem() ? ArtworkFetcher::summary(r) : QString();
         return runArtworkPictures();
     }
@@ -852,6 +885,39 @@ void Backend::artworkRunFinished(const ArtReport& r) {
         artworkRerun_ = false;
         QTimer::singleShot(500, this, [this] { startArtworkDownload(false); });
     }
+}
+
+QString Backend::arcadeNamesFile() const { return dataRoot_ + QStringLiteral("/Metadata/arcade-names.dat"); }
+
+// Names every arcade game by its MAME description (kept in the registry under the set, so it lasts).
+bool Backend::resolveArcadeNames() {
+    const QFileInfo fi(arcadeNamesFile());
+    if (!fi.exists() || fi.size() == 0 || fi.lastModified().daysTo(QDateTime::currentDateTime()) > 180) return false;
+    if (arcadeNames_.empty()) {
+        QFile f(fi.absoluteFilePath());
+        if (!f.open(QIODevice::ReadOnly)) return false;
+        arcadeNames_ = zen1::artwork::parseDatDescriptions(f.readAll().toStdString());
+    }
+    if (arcadeNames_.empty()) return false;
+    auto reg = loadSettings(artworkRegistryFile());
+    bool changed = false;
+    for (const auto& v : games_) {
+        const QVariantMap g = v.toMap();
+        if (g.contains(QStringLiteral("console"))) continue;
+        const QString key = artKey(g.value(QStringLiteral("set")).toString());
+        if (!reg.getString("names." + key.toStdString()).empty()) continue;
+        const auto it = arcadeNames_.find(key.toStdString());
+        if (it == arcadeNames_.end()) continue;
+        reg.set("names." + key.toStdString(), it->second);
+        for (const char* kind : {"flyers", "titles", "ingames", "logos"}) ledger_.clear(key.toStdString(), kind);  // look again by this name
+        changed = true;
+        zen1::log::info("artwork: " + key.toStdString() + " is \"" + it->second + "\" (libretro-database)");
+    }
+    if (changed) {
+        QDir().mkpath(dataRoot_ + QStringLiteral("/Metadata"));
+        reg.save(artworkRegistryFile().toStdString());
+    }
+    return true;
 }
 
 QString Backend::artworkRegistryFile() const { return dataRoot_ + QStringLiteral("/Metadata/artwork-registry.toml"); }
@@ -2089,7 +2155,8 @@ void Backend::setArtCache(ArtCache* c) {
 }
 
 QString Backend::thumb(const QString& fileUrl) const {
-    if (!artCache_ || fileUrl.isEmpty() || !fileUrl.startsWith(QStringLiteral("file:"))) return fileUrl;
+    // ZEN1_ART_DIRECT=1: the earlier way (Qt's own image cache, file URLs), for the build server's before/after test
+    if (!artCache_ || qEnvironmentVariableIsSet("ZEN1_ART_DIRECT") || fileUrl.isEmpty() || !fileUrl.startsWith(QStringLiteral("file:"))) return fileUrl;
     return ArtCache::urlFor(QUrl(fileUrl).toLocalFile());
 }
 
@@ -2116,7 +2183,7 @@ void Backend::resetArtworkStats() {
 // Decode the library's pictures ahead of need on a worker thread (the grid then shows them at once), in grid order,
 // until the memory budget is nearly used; the rest are loaded from the thumbnail folder as they come into view.
 void Backend::warmThumbnails() {
-    if (!artCache_ || warming_.exchange(true)) return;
+    if (!artCache_ || qEnvironmentVariableIsSet("ZEN1_ART_DIRECT") || warming_.exchange(true)) return;
     QStringList paths;
     auto add = [&paths](const QVariant& v) {
         const QString u = v.toMap().value(QStringLiteral("artwork")).toString();

@@ -84,7 +84,9 @@ static int mockCount(QNetworkAccessManager& net, const QString& base, const QStr
     r->deleteLater();
     const QByteArray needle = "\"" + what.toUtf8() + "\": ";
     const int at = b.indexOf(needle);
-    return at < 0 ? 0 : b.mid(at + needle.size()).toInt();
+    int n = 0;  // (QByteArray::toInt() fails when anything follows the digits)
+    for (int i = at + needle.size(); at >= 0 && i < b.size() && b[i] >= '0' && b[i] <= '9'; ++i) n = n * 10 + (b[i] - '0');
+    return n;
 }
 
 static void mockTests(const QString& base, const QString& tls) {
@@ -205,6 +207,24 @@ static void mockTests(const QString& base, const QString& tls) {
     }
 }
 
+// One request to see how a server answers (status, size, type), without saving anything.
+static void probe(QNetworkAccessManager& net, const QString& url) {
+    QNetworkRequest req{QUrl(url)};
+    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) Zen1Arcade (+https://github.com/0ryzin/Zen1Arcade-)"));
+    req.setRawHeader("Referer", (QUrl(url).scheme() + QStringLiteral("://") + QUrl(url).host() + QStringLiteral("/")).toUtf8());
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    req.setTransferTimeout(20000);
+    QNetworkReply* r = net.head(req);
+    QEventLoop loop;
+    QObject::connect(r, &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    loop.exec();
+    std::printf("probe: HTTP %d, %s bytes, %s, %s <- %s\n", r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(),
+                r->hasRawHeader("Content-Length") ? r->rawHeader("Content-Length").constData() : "?",
+                qPrintable(r->header(QNetworkRequest::ContentTypeHeader).toString()),
+                r->error() == QNetworkReply::NoError ? "ok" : qPrintable(r->errorString()), qPrintable(url));
+    r->deleteLater();
+}
+
 static void realTests() {
     QTemporaryDir tmp;
     const QString dir = tmp.path();
@@ -228,6 +248,13 @@ static void realTests() {
                                            {"pacman", "Pac-Man (Midway)"}, {"galaga", "Galaga (Namco rev. B)"}};
     for (const QString& set : titles.keys())
         for (const char* kind : {"flyers", "logos", "titles"}) jobs << arcadeJob(dir, set, QString::fromLatin1(kind), titles.value(set));
+    for (const char* u : {"https://adb.arcadeitalia.net/media/mame.current/marquees/mslug.png", "https://adb.arcadeitalia.net/",
+                          "https://raw.githubusercontent.com/libretro/libretro-database/master/dat/FBNeo%20-%20Arcade%20Games.dat",
+                          "https://raw.githubusercontent.com/libretro/libretro-database/master/dat/MAME.dat",
+                          "https://thumbnails.libretro.com/MAME/Named_Logos/Metal%20Slug%20-%20Super%20Vehicle-001.png",
+                          "https://thumbnails.libretro.com/Nintendo%20-%20Super%20Nintendo%20Entertainment%20System/Named_Logos/Super%20Mario%20World%20%28USA%29.png",
+                          "https://www.mamedb.com/marquees/mslug.png"})
+        probe(net, QString::fromLatin1(u));
     QStringList statuses;
     const ArtReport r = runJobs(net, ledger, jobs, src, 20000, &statuses);
     std::printf("real: %d looked for, %d saved, %d not found, %d provider-down/limited, %d network, %d TLS, %d timeout, %d bad image, %d requests\n",

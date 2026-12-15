@@ -199,6 +199,11 @@ int main(int argc, char* argv[]) {
             };
             if (!lib) { std::fprintf(stderr, "nav-test: no library page\n"); app.exit(3); return; }
             frames(30);
+            QElapsedTimer warm;
+            warm.start();
+            while (backend.warmingThumbnails() && warm.elapsed() < 90000) frames(5);  // the pictures are decoded ahead of need
+            std::fprintf(stderr, "nav-test: warm-up finished after %lld ms (counted from the first frame)\n", static_cast<long long>(warm.elapsed()));
+            frames(10);
             int ignore = 0, blankAfter = 0;
             sample("start (settled)", &ignore);
             const auto before = backend.artworkStats();

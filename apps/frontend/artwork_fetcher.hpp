@@ -26,6 +26,7 @@ struct ArtSources {
     QString console;       // libretro-thumbnails on raw.githubusercontent.com, by official name
     QString consoleMirror; // thumbnails.libretro.com: the same pictures from another server
     QString dat;           // libretro-database No-Intro DAT, {system}
+    QString arcadeNames;   // libretro-database arcade DAT (set -> description), for the "MAME" thumbnails' names
 };
 
 // The providers Zen1 uses unless Setup's settings file names others (artwork.source, artwork.console_source,
@@ -108,7 +109,7 @@ private:
     ArtReport report_;
     bool running_ = false;
     int timeoutMs_ = 15000, gapMs_ = 80;
-    QString userAgent_ = QStringLiteral("Zen1Arcade");
+    QString userAgent_ = QStringLiteral("Mozilla/5.0 (X11; Linux x86_64) Zen1Arcade (+https://github.com/0ryzin/Zen1Arcade-)");
     QHash<QString, int> consecutiveFailures_;
     QSet<QString> downProviders_;
     int httpAnswers_ = 0, connectionFailures_ = 0;

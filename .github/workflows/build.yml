@@ -550,6 +550,8 @@ jobs:
           $F --demo-library --demo-collection --page library --nav-selftest 10 --nav-collection "Capcom Collection" 2>&1 | tee art-nav-1.log || true
           echo "== second start (thumbnails come from the thumbnail folder)"
           $F --demo-library --demo-collection --page library --nav-selftest 10 --nav-collection "Capcom Collection" 2>&1 | tee art-nav-2.log || true
+          echo "== for comparison: the earlier way (Qt's own image cache, no thumbnail cache)"
+          ZEN1_ART_DIRECT=1 $F --demo-library --demo-collection --page library --nav-selftest 10 --nav-collection "Capcom Collection" 2>&1 | grep -E "nav-test" | tee art-nav-before.log || true
           ls -la "$ZEN1_DATA_ROOT/Artwork/.thumbnails" | head -5
           exit $code
 

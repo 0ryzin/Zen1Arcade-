@@ -26,6 +26,10 @@ namespace zen1::artwork {
 // clrmamepro DAT (No-Intro / libretro-database): CRC32 -> game name.
 std::map<std::uint32_t, std::string> parseDatCrcs(const std::string& text);
 
+// clrmamepro DAT of arcade games (libretro-database, "FBNeo - Arcade Games"): set name -> description. The
+// description is what the libretro "MAME" thumbnail files are named after ("Metal Slug - Super Vehicle-001").
+std::map<std::string, std::string> parseDatDescriptions(const std::string& text);
+
 // The libretro-thumbnails file name for a game name: &*/:`<>?\|" become _.
 std::string thumbnailName(const std::string& gameName);
 

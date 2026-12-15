@@ -42,6 +42,27 @@ std::map<std::uint32_t, std::string> parseDatCrcs(const std::string& text) {
     return out;
 }
 
+std::map<std::string, std::string> parseDatDescriptions(const std::string& text) {
+    std::map<std::string, std::string> out;
+    auto quoted = [](const std::string& block, const char* key) -> std::string {
+        const size_t at = block.find(key);
+        if (at == std::string::npos) return {};
+        const size_t b = at + std::char_traits<char>::length(key);
+        const size_t e = block.find('"', b);
+        return e == std::string::npos ? std::string() : block.substr(b, e - b);
+    };
+    size_t pos = text.find("game (");
+    while (pos != std::string::npos) {
+        const size_t next = text.find("\ngame (", pos + 6);
+        const std::string block = text.substr(pos, next == std::string::npos ? std::string::npos : next - pos);
+        const std::string name = quoted(block, "name \"");  // the game's own name comes first (rom lines follow)
+        const std::string desc = quoted(block, "description \"");
+        if (!name.empty() && !desc.empty()) out.emplace(name, desc);
+        pos = next == std::string::npos ? next : next + 1;
+    }
+    return out;
+}
+
 std::string thumbnailName(const std::string& n) {
     std::string out = n;
     for (auto& c : out)

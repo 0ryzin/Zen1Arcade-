@@ -275,3 +275,30 @@ game (
     CHECK_EQ(zen1::artwork::datSystemName("snes"), std::string("Nintendo - Super Nintendo Entertainment System"));
     CHECK(zen1::artwork::datSystemName("ps2").empty());
 }
+
+TEST("Artwork: an arcade DAT gives each set's description (the name libretro's MAME pictures use)") {
+    const std::string dat = R"DAT(clrmamepro (
+	name "FBNeo - Arcade Games"
+	version "1"
+)
+
+game (
+	name "mslug"
+	description "Metal Slug - Super Vehicle-001"
+	year "1996"
+	rom ( name "201-p1.p1" size 1048576 crc 08d8daa5 )
+)
+
+game (
+	name "sf2ce"
+	description "Street Fighter II': Champion Edition (World 920513)"
+	rom ( name "x.bin" size 1 crc 00000001 )
+)
+)DAT";
+    const auto m = zen1::artwork::parseDatDescriptions(dat);
+    CHECK(m.size() == 2);
+    CHECK(m.at("mslug") == "Metal Slug - Super Vehicle-001");
+    CHECK(m.at("sf2ce") == "Street Fighter II': Champion Edition (World 920513)");
+    CHECK(zen1::artwork::thumbnailName(m.at("sf2ce")) == "Street Fighter II'_ Champion Edition (World 920513)");
+    CHECK(zen1::artwork::parseDatDescriptions("").empty());
+}

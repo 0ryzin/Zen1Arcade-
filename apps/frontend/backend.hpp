@@ -168,6 +168,7 @@ public:
     Q_INVOKABLE QVariantMap artworkStats() const;
     Q_INVOKABLE void resetArtworkStats();
     void setArtCache(ArtCache* c);
+    bool warmingThumbnails() const { return warming_; }
     Q_INVOKABLE void nextArtwork(const QString& set);
     Q_INVOKABLE void resetArtwork(const QString& set);
     // Own artwork: images found in Artwork/import, Pictures, Downloads and
@@ -235,6 +236,7 @@ private:
     QString registeredName(const QString& key) const;
     bool resolveConsoleNames(const QString& console);
     QHash<QString, std::map<std::uint32_t, std::string>> datCache_;
+    std::map<std::string, std::string> arcadeNames_;  // set -> description (libretro-database), once read
     void refreshArtKeys();
     QHash<QString, QString> artKeys_;  // set -> content key, rebuilt with the artwork
     bool logoFirst_ = false;           // SETUP: game cards show the official logo first
@@ -246,6 +248,8 @@ private:
     void loadArtworkLedger();
     bool artFileGood(const QString& path) const;
     void warmThumbnails();
+    bool resolveArcadeNames();
+    QString arcadeNamesFile() const;
     void artFileBroken(const QString& path);
     void buildLibrary();
     QString collageFor(const QString& name, const QVariantList& members);
@@ -315,6 +319,7 @@ private:
     bool artworkForce_ = false, artworkRerun_ = false;
     int artworkHave_ = 0, artworkWaiting_ = 0, artworkRetryCount_ = 0;
     QString artworkDatProblem_;
+    QStringList artworkDatTried_;  // the lists asked for in this run
     mutable QHash<QString, QPair<qint64, qint64>> goodFiles_;  // path -> (size, mtime) of files already checked
     QString artworkStatus_;
 

@@ -62,6 +62,7 @@ ArtSources defaultArtSources() {
     s.console = raw;
     s.consoleMirror = QStringLiteral("https://thumbnails.libretro.com/{systemLabel}/{kind}/{name}.png");
     s.dat = QStringLiteral("https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/{system}.dat");
+    s.arcadeNames = QStringLiteral("https://raw.githubusercontent.com/libretro/libretro-database/master/dat/FBNeo%20-%20Arcade%20Games.dat");
     return s;
 }
 
@@ -154,13 +155,14 @@ void ArtworkFetcher::nextJob() {
     js_ = JobState();
     attempts_.clear();
     if (j.dat) {
-        QString t = src_.dat;
+        QString t = j.datConsole == QLatin1String("arcade") ? src_.arcadeNames : src_.dat;
         t.replace(QStringLiteral("{system}"), enc(j.datName));
         Attempt a;
         a.provider = QStringLiteral("libretro-database");
         a.url = QUrl(t);
         if (!t.isEmpty()) attempts_.push_back(a);
-        emit status(QStringLiteral("Identifying %1 games (No-Intro list)").arg(j.datName));
+        emit status(j.datConsole == QLatin1String("arcade") ? QStringLiteral("Identifying arcade games (name list)")
+                                                             : QStringLiteral("Identifying %1 games (No-Intro list)").arg(j.datName));
     } else {
         for (const auto& a : plan(j)) attempts_.push_back(a);
         emit status(QStringLiteral("Searching for artwork: %1 (%2 of %3)")
@@ -178,6 +180,8 @@ void ArtworkFetcher::nextAttempt() {
     QNetworkRequest req(a.url);
     req.setHeader(QNetworkRequest::UserAgentHeader, userAgent_);
     req.setRawHeader("Accept", "image/png,image/*;q=0.9,*/*;q=0.5");
+    // Some servers refuse requests that do not say where they come from (hotlink protection).
+    req.setRawHeader("Referer", (a.url.scheme() + QStringLiteral("://") + a.url.host() + QStringLiteral("/")).toUtf8());
     req.setTransferTimeout(timeoutMs_);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
     req.setMaximumRedirectsAllowed(5);
