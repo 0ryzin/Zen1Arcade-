@@ -18,6 +18,9 @@
 #ifdef ZEN1_HAVE_SYS256
 #include "sys256.hpp"
 #endif
+#ifdef ZEN1_HAVE_ATOMISWAVE
+#include "atomiswave.hpp"
+#endif
 
 namespace zen1::cps1 {
 std::vector<emu::GameInfo> moduleGames();
@@ -46,6 +49,9 @@ const Module kModules[] = {
     {dkong::moduleGames, dkong::moduleRomFiles, dkong::moduleCreate},
 #ifdef ZEN1_HAVE_SYS256
     {sys256::moduleGames, sys256::moduleRomFiles, sys256::moduleCreate, sys256::moduleMissing},
+#endif
+#ifdef ZEN1_HAVE_ATOMISWAVE
+    {atomiswave::moduleGames, atomiswave::moduleRomFiles, atomiswave::moduleCreate, atomiswave::moduleMissing},
 #endif
 };
 }  // namespace

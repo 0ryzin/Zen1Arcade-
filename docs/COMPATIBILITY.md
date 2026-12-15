@@ -21,6 +21,7 @@ that revision, and files shared with a parent set are found in any zip in
 | Capcom 1942 | 4 | 0 |
 | Nintendo Donkey Kong | 1 | 1 |
 | Namco System 256 | 1 | 1 |
+| Sammy Atomiswave | 1 | 1 |
 
 ## Capcom CPS-1
 
@@ -640,6 +641,12 @@ Known issues for all games on this hardware: Experimental. Sound is a time-domai
 | Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
 |---|---|---|---|---|---|---|---|---|
 | Super Dragon Ball Z (2005) | superdbz | ZIP (dongle) + DVD image (CHD) | 2 | 8-way | 4 | Yes | Partly: scripted headless run | Experimental, Linux builds only (Play!'s PS2 core inside Zen1). With the user's dongle zip and db1.chd (both checked against MAME): boot, intro, title, attract, coins, start, World Map and full fights to K.O., continue and game over, with sound. Below full speed on software GL (about 22-25 frames a second in fights); not tried on a real GPU, the Steam Deck or the cabinet; not played by a person. See docs/SYSTEM256.md. |
+
+## Sammy Atomiswave
+
+| Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
+|---|---|---|---|---|---|---|---|---|
+| Metal Slug 6 (2006) | mslug6 | ZIP ROM set (needs awbios.zip) | 2 | 8-way | Shoot, Jump, Grenade, Switch weapon | Yes | Partly: scripted headless run | Experimental. The real Atomiswave set (every file CRC-checked against MAME) with awbios.zip, on Flycast's core inside Zen1's engine (builds with ZEN1_WITH_ATOMISWAVE): SEGA and ADX logos, Mode Select, Soldier Select, Mission 1 with enemies and a tank, continue and game over, with sound, in a 12000-frame run and engine runs with 0 audio underruns. Software rendering on 2 CPU cores: up to 40% of gameplay frames late (the Steam Deck's GPU should do better, untested). Menu text is Japanese (BIOS region). Not played by a person; not tried on the Steam Deck or the cabinet. See docs/ATOMISWAVE.md. |
 
 ## Home consoles and handhelds
 

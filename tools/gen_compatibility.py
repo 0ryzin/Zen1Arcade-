@@ -13,6 +13,14 @@ import sys
 
 # set -> (where it was tested, notes). Empty: no real ROM set has been run.
 TESTED = {
+    "mslug6": ("Partly: scripted headless run",
+               "Experimental. The real Atomiswave set (every file CRC-checked against MAME) with awbios.zip, on "
+               "Flycast's core inside Zen1's engine (builds with ZEN1_WITH_ATOMISWAVE): SEGA and ADX logos, Mode "
+               "Select, Soldier Select, Mission 1 with enemies and a tank, continue and game over, with sound, in a "
+               "12000-frame run and engine runs with 0 audio underruns. Software rendering on 2 CPU cores: up to 40% "
+               "of gameplay frames late (the Steam Deck's GPU should do better, untested). Menu text is Japanese "
+               "(BIOS region). Not played by a person; not tried on the Steam Deck or the cabinet. See "
+               "docs/ATOMISWAVE.md."),
     "mslug4": ("Partly: scripted headless run",
                "Experimental. The real MVS set (NGM-2630, every file CRC-checked against MAME; CMC50 graphics and "
                "Z80, NEO-PCM2 samples) with neogeo.zip: logos, intro, title, attract, coin, start, Soldier Select, "

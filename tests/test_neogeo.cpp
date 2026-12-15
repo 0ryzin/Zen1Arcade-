@@ -265,7 +265,8 @@ TEST("Neo Geo: 120+ standard MVS games listed, needing neogeo.zip") {
         if (gm) CHECK_EQ(gm->buttonNames.size(), static_cast<size_t>(3));
     }
     CHECK(emu::findGame("mslug3b6")->title.find("bootleg") != std::string::npos);  // not the Atomiswave game
-    CHECK(emu::findGame("mslug6") == nullptr);
+    // Metal Slug 6 itself is an Atomiswave game, never a Neo Geo one.
+    CHECK(emu::findGame("mslug6") == nullptr || emu::findGame("mslug6")->system == "Sammy Atomiswave");
     const auto* ms3 = emu::findGame("mslug3");    // SMA + CMC42, tested with the real set
     CHECK(ms3 != nullptr);
     CHECK_EQ(ms3->buttonNames.size(), static_cast<size_t>(3));
