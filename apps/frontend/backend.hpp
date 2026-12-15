@@ -13,6 +13,7 @@
 #include "zen1/input/calibration.hpp"
 #include "zen1/input/gesture.hpp"
 #include "zen1/input/mapping.hpp"
+#include "zen1/input/game_controls.hpp"
 #include "zen1/input/menu_nav.hpp"
 
 #include <QElapsedTimer>
@@ -54,6 +55,8 @@ class Backend : public QObject {
     Q_PROPERTY(QString selectedSet READ selectedSet WRITE setSelectedSet NOTIFY selectedChanged)
     Q_PROPERTY(bool captureActive READ captureActive NOTIFY captureChanged)
     Q_PROPERTY(QString capturePrompt READ capturePrompt NOTIFY captureChanged)
+    // A per-game control capture also takes a keyboard key (QML forwards key presses).
+    Q_PROPERTY(bool captureWantsKeys READ captureWantsKeys NOTIFY captureChanged)
     Q_PROPERTY(QVariantMap settings READ settings NOTIFY settingsChanged)
     Q_PROPERTY(QVariantList p1Map READ p1Map NOTIFY changed)
     Q_PROPERTY(QVariantList devices READ devices NOTIFY changed)
@@ -132,6 +135,14 @@ public:
     // Per-action remapping: press the input for one action of one player.
     Q_INVOKABLE void startBind(int player, const QString& action);
     Q_INVOKABLE void clearBind(int player, const QString& action);
+    // Per-game controls (SETUP > Controls for this game). Rows: {action, label, buttons, key, kind}.
+    Q_INVOKABLE QVariantList gameControlRows(const QString& set) const;
+    Q_INVOKABLE void startGameBind(const QString& set, const QString& action);
+    Q_INVOKABLE void stepGameButton(const QString& set, const QString& action, int dir);
+    Q_INVOKABLE void clearGameKey(const QString& set, const QString& action);
+    Q_INVOKABLE void resetGameControls(const QString& set);
+    Q_INVOKABLE void gameKeyCaptured(int qtKey, const QString& text);
+    bool captureWantsKeys() const { return captureMode_ == CaptureMode::GameBind; }
     Q_INVOKABLE void resetMapping(int player);
     Q_INVOKABLE void swapMappings();
     // Cabinet volume: exactly 0, 50 or 100 %.
@@ -175,6 +186,7 @@ signals:
     void volumeChanged();
     void volumeShown();      // a volume change to show in the overlay
     void mappingChanged();
+    void gameControlsChanged();
     void gestureChanged();
     void gameStarted();
     void engineReady();
@@ -182,7 +194,15 @@ signals:
     void quitRequested();
 
 private:
-    enum class CaptureMode { None, Assign, Remap, Bind };
+    enum class CaptureMode { None, Assign, Remap, Bind, GameBind };
+    struct GameCtl {
+        QString title, key;
+        std::vector<std::string> names;  // the game's name for each of the 6 slots
+        std::filesystem::path file;
+    };
+    bool gameCtl(const QString& set, GameCtl& out) const;
+    bool saveGameCtl(const GameCtl& g, const zen1::input::GameControls& c, const QString& done);
+    QString gameBindSet_, gameBindAction_;
     QVariantList mapping(int player) const;
     void gestureTick();
     void updateMusic(int fadeMs = 600);

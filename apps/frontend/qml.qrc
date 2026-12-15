@@ -18,6 +18,7 @@
         <file>qml/StickView.qml</file>
         <file>qml/CalibratePage.qml</file>
         <file>qml/ButtonsPage.qml</file>
+        <file>qml/GameControlsPage.qml</file>
         <file>qml/CaptureOverlay.qml</file>
         <file>qml/VolumeOverlay.qml</file>
         <file>qml/ArtworkPage.qml</file>

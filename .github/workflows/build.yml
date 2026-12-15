@@ -281,6 +281,12 @@ jobs:
           run $F --demo-library --screenshot shots/controllers.png --page controls
           run $F --demo-library --screenshot shots/controller-test.png --page test
           run $F --demo-library --screenshot shots/buttons.png --page buttons
+          # One game's own controls: the default layout, then a saved profile (buttons 1 and 4 swapped, a key).
+          run $F --demo-library --screenshot shots/game-controls-default.png --page gamecontrols
+          mkdir -p "$ZEN1_DATA_ROOT/Configurations/controls"
+          printf '[controls]\ntitle = "Street Fighter II: Champion Edition"\nbutton1 = 4\nbutton2 = 2\nbutton3 = 3\nbutton4 = 1\nbutton5 = 5\nbutton6 = 6\nkey_b1 = "Q"\n' > "$ZEN1_DATA_ROOT/Configurations/controls/sf2ce.toml"
+          run $F --demo-library --screenshot shots/game-controls-profile.png --page gamecontrols
+          rm "$ZEN1_DATA_ROOT/Configurations/controls/sf2ce.toml"
           # Collections: the tile with its collage, and the collection opened.
           run $F --demo-library --demo-collection --screenshot shots/collections.png --page library
           run $F --demo-library --demo-collection --open-collection "Capcom Collection" --screenshot shots/collection-open.png --page library

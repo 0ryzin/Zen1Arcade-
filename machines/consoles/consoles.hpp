@@ -76,4 +76,8 @@ void setPs2Pads(const std::array<emu::ps2::Profile, 2>& pads);
 
 std::unique_ptr<emu::Machine> create(const std::string& set, std::string* error);
 
+// A key for the game's own settings (controls) that follows its content, not its file name:
+// "<system>-<crc32>" for a cartridge (also inside a .zip), "ps2-<serial>" for a PS2 disc; "" if none.
+std::string profileKey(const std::filesystem::path& file);
+
 }  // namespace zen1::consoles

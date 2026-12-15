@@ -20,6 +20,7 @@ add_executable(zen1_tests
     test_sys256.cpp
     test_collections.cpp
     test_ps2.cpp
+    test_game_controls.cpp
     ../apps/engine/library_scan.cpp)
 target_include_directories(zen1_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ../machines/dkong ../apps/engine)
 if(TARGET SDL3::SDL3)

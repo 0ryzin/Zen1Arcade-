@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 add_library(zen1_input STATIC
+    src/game_controls.cpp
     src/devices_linux.cpp
     src/assignment.cpp
     src/bindings.cpp

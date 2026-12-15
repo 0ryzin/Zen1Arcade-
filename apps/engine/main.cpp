@@ -23,6 +23,7 @@
 #include "zen1/display_plan.hpp"
 #include "zen1/emu/games.hpp"
 #include "zen1/emu/ps2.hpp"
+#include "zen1/input/game_controls.hpp"
 #include "zen1/input/calibration.hpp"
 #include "zen1/log.hpp"
 #include "zen1/settings.hpp"
@@ -391,6 +392,26 @@ GameDisplay resolveDisplay(const DataPaths& paths, const std::string& set, const
 
 }  // namespace
 
+// The game's own profile: cabinet buttons to the game's buttons (both players), and its keyboard keys
+// (they press Player 1's game buttons and directions).
+void applyGameControls(const input::GameControls& gc, emu::CabinetInput& in) {
+    if (gc.isDefault()) return;
+    for (auto& pl : in.player) pl.button = gc.apply(pl.button);
+    if (gc.keys.empty()) return;
+    const bool* k = SDL_GetKeyboardState(nullptr);
+    if (!k) return;
+    auto& p = in.player[0];
+    for (const auto& [action, name] : gc.keys) {
+        const SDL_Scancode sc = SDL_GetScancodeFromName(name.c_str());
+        if (sc == SDL_SCANCODE_UNKNOWN || !k[sc]) continue;
+        if (action == "up") p.up = true;
+        else if (action == "down") p.down = true;
+        else if (action == "left") p.left = true;
+        else if (action == "right") p.right = true;
+        else if (action.size() == 2 && action[0] == 'b') p.button[static_cast<size_t>(action[1] - '1')] = true;
+    }
+}
+
 int main(int argc, char** argv) {
     Options opt;
     if (!parseArgs(argc, argv, opt)) {
@@ -472,6 +493,7 @@ int main(int argc, char** argv) {
     // a black screen: the frontend shows the explanation instead.
     std::unique_ptr<emu::Machine> machine;
     std::string setName;
+    input::GameControls gameControls;
     if (opt.mode == Mode::Game) {
         std::string err;
         machine = emu::createMachine(opt.game, gamesDir, &err);
@@ -486,6 +508,20 @@ int main(int argc, char** argv) {
         setName = opt.game;
         loadNvram(paths, setName, *machine);
         log::info("game: " + opt.game);
+        // This game's own control profile (SETUP > Controls for this game), found by its content.
+        std::string key = opt.rom.empty() ? std::string() : consoles::profileKey(opt.rom);
+        if (key.empty()) key = opt.game;
+        gameControls = input::loadGameControls(input::gameControlsFile(paths.configs(), key));
+        if (!gameControls.isDefault()) {
+            std::string line = "controls: profile " + key + ":";
+            for (int c = 0; c < 6; ++c)
+                line += " " + std::to_string(c + 1) + "->" + (gameControls.assign[static_cast<size_t>(c)] < 0 ? std::string("-")
+                                                              : std::to_string(gameControls.assign[static_cast<size_t>(c)] + 1));
+            for (const auto& [a, k] : gameControls.keys) line += " " + a + "=" + k;
+            log::info(line);
+        } else {
+            log::info("controls: game defaults (" + key + ")");
+        }
     } else if (opt.mode == Mode::SelfTest) {
         machine = makeCps1SelfTest();
         setName = "cps1-selftest";
@@ -845,6 +881,7 @@ int main(int argc, char** argv) {
                 if (machineFrames == 0 && opt.stateLoad)
                     log::info(std::string("state: load ") + (loadStateFile(paths, setName, *machine) ? "ok" : "failed"));
                 applyInputScript(script, machineFrames++, in);
+                applyGameControls(gameControls, in);
                 machine->setInput(in);
                 machine->runFrame();
                 if (opt.stateSaveAt >= 0 && machineFrames == opt.stateSaveAt)

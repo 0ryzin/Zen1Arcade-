@@ -1134,6 +1134,39 @@ void Backend::startBind(int player, const QString& action) {
     emit captureChanged();
 }
 
+// ------------------------------------------------------------------ per-game controls
+
+namespace {
+QString cabinetLabel(int c) {
+    return QString::fromLatin1(zen1::input::actionLabel(static_cast<zen1::input::Action>(static_cast<int>(zen1::input::Action::B1) + c)));
+}
+
+// Qt key -> SDL key name (what the engine looks up with SDL_GetScancodeFromName). "" = not usable.
+QString sdlKeyName(int key, const QString& text) {
+    static const QMap<int, QString> named = {
+        {Qt::Key_Space, QStringLiteral("Space")},       {Qt::Key_Tab, QStringLiteral("Tab")},
+        {Qt::Key_Backspace, QStringLiteral("Backspace")}, {Qt::Key_Shift, QStringLiteral("Left Shift")},
+        {Qt::Key_Control, QStringLiteral("Left Ctrl")}, {Qt::Key_Alt, QStringLiteral("Left Alt")},
+        {Qt::Key_Up, QStringLiteral("Up")},             {Qt::Key_Down, QStringLiteral("Down")},
+        {Qt::Key_Left, QStringLiteral("Left")},         {Qt::Key_Right, QStringLiteral("Right")},
+        {Qt::Key_Insert, QStringLiteral("Insert")},     {Qt::Key_Delete, QStringLiteral("Delete")},
+        {Qt::Key_Home, QStringLiteral("Home")},         {Qt::Key_End, QStringLiteral("End")},
+        {Qt::Key_PageUp, QStringLiteral("PageUp")},     {Qt::Key_PageDown, QStringLiteral("PageDown")},
+        {Qt::Key_Return, QStringLiteral("Return")},     {Qt::Key_Enter, QStringLiteral("Return")},
+        {Qt::Key_Escape, QStringLiteral("Escape")},
+    };
+    if (named.contains(key)) return named.value(key);
+    if (key >= Qt::Key_F1 && key <= Qt::Key_F12) return QStringLiteral("F%1").arg(key - Qt::Key_F1 + 1);
+    if (key >= Qt::Key_A && key <= Qt::Key_Z) return QString(QChar(key));
+    if (key >= Qt::Key_0 && key <= Qt::Key_9) return QString(QChar(key));
+    const QString t = text.trimmed();
+    if (t.size() == 1 && t.at(0).isPrint()) return t.toUpper();
+    return {};
+}
+
+const char* const kDirKeys[4] = {"up", "down", "left", "right"};
+}  // namespace
+
 void Backend::onCaptured(int deviceIndex, const QString& bindText) {
     const auto* d = input_.captureDevice(deviceIndex);
     if (!d) return;
@@ -1187,6 +1220,44 @@ void Backend::onCaptured(int deviceIndex, const QString& bindText) {
             if (!zen1::input::conflicts(m, m[sys], sys).empty()) m[sys] = zen1::input::Bind::none();
         if (saveMaps(maps)) finishCapture(QStringLiteral("Player %1 buttons saved.").arg(capturePlayer_ + 1));
         else finishCapture(QString());
+    } else if (captureMode_ == CaptureMode::GameBind) {
+        if (bind.empty()) return;
+        // Which player's panel, and which of its six buttons is that?
+        int player = -1;
+        for (int p = 0; p < 2; ++p) {
+            const int dev = input_.assignedDevice(p);
+            if (dev >= 0 && input_.devices()[static_cast<size_t>(dev)].eventPath == d->eventPath) player = p;
+        }
+        if (player < 0) {
+            capturePrompt_ = captureBasePrompt_ + QStringLiteral("\n\n%1 is not Player 1's or Player 2's controller (assign it under Controls first).")
+                                                      .arg(QString::fromStdString(d->name));
+            emit captureChanged();
+            return;
+        }
+        const auto& map = input_.buttonMap(player);
+        int cab = -1;
+        for (int b = 0; b < 6; ++b)
+            if (map[static_cast<zen1::input::Action>(static_cast<int>(zen1::input::Action::B1) + b)] == bind) cab = b;
+        if (cab < 0) {
+            capturePrompt_ = captureBasePrompt_ + QStringLiteral("\n\n%1 is not one of Player %2's six game buttons. Press one of them, a key, or Esc.")
+                                                      .arg(bindLabel(bind)).arg(player + 1);
+            emit captureChanged();
+            return;
+        }
+        GameCtl g;
+        if (!gameCtl(gameBindSet_, g)) return finishCapture(QString());
+        const bool dirRow = std::find(std::begin(kDirKeys), std::end(kDirKeys), gameBindAction_.toStdString()) != std::end(kDirKeys);
+        if (dirRow) return;  // directions take keys only
+        auto c = zen1::input::loadGameControls(g.file);
+        const std::string swapped = c.bindButton(gameBindAction_.toStdString(), cab, g.names);
+        QString msg = QStringLiteral("%1 is now %2").arg(gameBindAction_.toUpper(), cabinetLabel(cab));
+        if (!swapped.empty()) {
+            QStringList b;
+            for (int x : c.buttonsFor(swapped, g.names)) b << cabinetLabel(x);
+            msg += QStringLiteral(".  %1 moved to %2 (swapped)").arg(QString::fromStdString(swapped).toUpper(), b.join(QStringLiteral(" + ")));
+        }
+        finishCapture(QString());
+        saveGameCtl(g, c, msg);
     } else if (captureMode_ == CaptureMode::Bind) {
         if (bind.empty()) return;
         auto maps = zen1::input::loadButtonMaps(controlsFile_.toStdString());
@@ -1623,4 +1694,151 @@ void Backend::calibrationReset(int player) {
     zen1::input::resetCalibration(controlsFile_.toStdString(), l.calibrationKey);
     input_.setCalibration(player, {});
     setMessage(QStringLiteral("Player %1 joystick back to default settings.").arg(player + 1));
+}
+
+
+bool Backend::gameCtl(const QString& set, GameCtl& out) const {
+    for (const auto& v : games_) {
+        const QVariantMap g = v.toMap();
+        if (g.value(QStringLiteral("set")).toString() != set) continue;
+        out.title = g.value(QStringLiteral("title")).toString();
+        out.key = g.value(QStringLiteral("profile")).toString();
+        if (out.key.isEmpty()) out.key = set;
+        out.names.assign(6, std::string());
+        const QStringList names = g.value(QStringLiteral("buttonNames")).toStringList();
+        for (int i = 0; i < names.size() && i < 6; ++i) out.names[static_cast<size_t>(i)] = names[i].toStdString();
+        out.file = zen1::input::gameControlsFile(configsDir_.toStdString(), out.key.toStdString());
+        return !out.file.empty();
+    }
+    return false;
+}
+
+QVariantList Backend::gameControlRows(const QString& set) const {
+    QVariantList rows;
+    GameCtl g;
+    if (!gameCtl(set, g)) return rows;
+    const auto c = zen1::input::loadGameControls(g.file);
+    auto keyOf = [&](const std::string& a) {
+        auto it = c.keys.find(a);
+        return it == c.keys.end() ? QString() : QString::fromStdString(it->second).toUpper();
+    };
+    for (const auto& action : zen1::input::GameControls::actions(g.names)) {
+        QStringList b;
+        for (int cab : c.buttonsFor(action, g.names)) b << cabinetLabel(cab);
+        const std::string slot = zen1::input::slotKey(zen1::input::slotOf(action, g.names));
+        QVariantMap r;
+        r[QStringLiteral("action")] = QString::fromStdString(action);
+        r[QStringLiteral("label")] = QString::fromStdString(action).toUpper();
+        r[QStringLiteral("buttons")] = b.isEmpty() ? QStringLiteral("NO BUTTON") : b.join(QStringLiteral(" + "));
+        r[QStringLiteral("key")] = keyOf(slot);
+        r[QStringLiteral("kind")] = QStringLiteral("button");
+        rows << r;
+    }
+    for (const char* d : kDirKeys) {
+        QVariantMap r;
+        r[QStringLiteral("action")] = QString::fromLatin1(d);
+        r[QStringLiteral("label")] = QString::fromLatin1(d).toUpper();
+        r[QStringLiteral("buttons")] = QStringLiteral("STICK");
+        r[QStringLiteral("key")] = keyOf(d);
+        r[QStringLiteral("kind")] = QStringLiteral("direction");
+        rows << r;
+    }
+    return rows;
+}
+
+bool Backend::saveGameCtl(const GameCtl& g, const zen1::input::GameControls& c, const QString& done) {
+    std::string err;
+    if (!zen1::input::saveGameControls(g.file, c, g.title.toStdString(), &err)) {
+        setMessage(QStringLiteral("Could not save: ") + QString::fromStdString(err));
+        return false;
+    }
+    zen1::log::info("controls: saved profile " + g.key.toStdString() + " (" + g.title.toStdString() + ")");
+    if (!done.isEmpty()) setMessage(done);
+    emit gameControlsChanged();
+    return true;
+}
+
+void Backend::startGameBind(const QString& set, const QString& action) {
+    GameCtl g;
+    if (!gameCtl(set, g)) return;
+    gameBindSet_ = set;
+    gameBindAction_ = action;
+    const bool dir = std::find(std::begin(kDirKeys), std::end(kDirKeys), action.toStdString()) != std::end(kDirKeys);
+    captureMode_ = CaptureMode::GameBind;
+    const auto report = input_.beginCapture();  // every assigned panel and controller; never the Deck's own controls
+    capturePrompt_ = QStringLiteral("%1  %2\n").arg(g.title.toUpper(), action.toUpper()) +
+                     (dir ? QStringLiteral("Press a keyboard key for this direction (the stick always works too).")
+                          : QStringLiteral("Press the cabinet or controller button you want, or a keyboard key.")) +
+                     (report.listening.isEmpty() || dir ? QString()
+                                                        : QStringLiteral("\n\nListening to: ") + report.listening.join(QStringLiteral(", ")));
+    captureBasePrompt_ = capturePrompt_;
+    captureTimeout_.start();
+    emit captureChanged();
+}
+
+void Backend::gameKeyCaptured(int qtKey, const QString& text) {
+    if (captureMode_ != CaptureMode::GameBind) return;
+    if (qtKey == Qt::Key_Escape) {
+        cancelCapture();
+        return;
+    }
+    const QString name = sdlKeyName(qtKey, text);
+    if (name.isEmpty()) return;  // a modifier on its own, a dead key...
+    if (zen1::input::reservedKey(name.toStdString())) {
+        capturePrompt_ = QStringLiteral("%1 is one of Zen1's own keys (Esc, F5, F9, Enter, 1, 2).\nPress another key, or Esc to cancel.").arg(name.toUpper());
+        emit captureChanged();
+        return;
+    }
+    GameCtl g;
+    if (!gameCtl(gameBindSet_, g)) return finishCapture(QString());
+    auto c = zen1::input::loadGameControls(g.file);
+    std::string action = gameBindAction_.toStdString();
+    const int slot = zen1::input::slotOf(action, g.names);
+    if (slot >= 0) action = zen1::input::slotKey(slot);
+    const std::string moved = c.bindKey(action, name.toStdString());
+    QString msg = QStringLiteral("%1: key %2").arg(gameBindAction_.toUpper(), name.toUpper());
+    if (!moved.empty()) msg += QStringLiteral(" (taken from another action)");
+    finishCapture(QString());
+    saveGameCtl(g, c, msg);
+}
+
+void Backend::stepGameButton(const QString& set, const QString& action, int dir) {
+    // Without pressing anything (the Steam Deck, or no panel at hand): move the action to the
+    // next cabinet button, swapping with whatever was there.
+    GameCtl g;
+    if (!gameCtl(set, g)) return;
+    auto c = zen1::input::loadGameControls(g.file);
+    const auto mine = c.buttonsFor(action.toStdString(), g.names);
+    if (mine.empty()) {
+        c.bindButton(action.toStdString(), 0, g.names);
+    } else {
+        const int b = mine.front();
+        const int to = (b + (dir < 0 ? 5 : 1)) % 6;
+        std::swap(c.assign[static_cast<size_t>(b)], c.assign[static_cast<size_t>(to)]);
+    }
+    saveGameCtl(g, c, QString());
+}
+
+void Backend::clearGameKey(const QString& set, const QString& action) {
+    GameCtl g;
+    if (!gameCtl(set, g)) return;
+    auto c = zen1::input::loadGameControls(g.file);
+    std::string a = action.toStdString();
+    const int slot = zen1::input::slotOf(a, g.names);
+    if (slot >= 0) a = zen1::input::slotKey(slot);
+    if (!c.keys.count(a)) return;
+    c.clearKey(a);
+    saveGameCtl(g, c, QStringLiteral("%1: keyboard key removed").arg(action.toUpper()));
+}
+
+void Backend::resetGameControls(const QString& set) {
+    GameCtl g;
+    if (!gameCtl(set, g)) return;
+    std::string err;
+    if (!zen1::input::resetGameControls(g.file, &err)) {
+        setMessage(QStringLiteral("Could not reset: ") + QString::fromStdString(err));
+        return;
+    }
+    setMessage(QStringLiteral("%1: back to its default controls. Other games are unchanged.").arg(g.title));
+    emit gameControlsChanged();
 }

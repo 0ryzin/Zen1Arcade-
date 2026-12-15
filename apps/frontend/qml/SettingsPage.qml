@@ -10,6 +10,7 @@ Item {
     signal openControls()
     signal openTest()
     signal openArtwork(string set, string title)
+    signal openGameControls(string set, string title)
     readonly property var st: zen1.settings
     property alias sel: menu.sel
     readonly property string selTitle: {
@@ -41,6 +42,8 @@ Item {
             { header: "CONTROLS" },
             { label: "Controllers: assign, swap, buttons, calibrate", value: ">", kind: "action", run: function() { page.openControls() } },
             { label: "Controller test", value: ">", kind: "action", run: function() { page.openTest() } },
+            { label: "Buttons for " + (page.selTitle || "the selected game"), value: page.selTitle ? ">" : "PICK A GAME FIRST", kind: "action",
+              run: function() { if (page.selTitle) page.openGameControls(zen1.selectedSet, page.selTitle) } },
             { header: "DISPLAY" },
             { label: "Game picture", key: "game.scale", kind: "choice", cur: page.st.scale, options: ["smart", "original", "integer", "pixel-perfect"],
               value: page.scaleName(page.st.scale) },

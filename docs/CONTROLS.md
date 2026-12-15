@@ -178,3 +178,38 @@ Everything is saved in `Configurations/controls.toml`
 
 Controls are entirely Zen1's own system; no other emulator's controller
 settings are involved.
+
+## Controls for one game
+
+SETUP > **Buttons for <game>** (the game selected in the library) lists that game's own actions:
+Metal Slug's Shoot, Jump and Grenade, or Super Mario World's Y, X, L, B, A and R. For each one it
+shows which cabinet button presses it (BUTTON 1 (LP) ... BUTTON 6 (HK)) and an optional keyboard key.
+
+- **LP / 1P:** press the button you want for that action on Player 1's or Player 2's panel or
+  controller, or press a keyboard key. Zen1 waits and says so. Esc, or holding B on the Steam Deck,
+  cancels without changing anything.
+- **Left / right:** moves the action to the next button without pressing anything. This works on
+  the Steam Deck too, whose own controls are never treated as an arcade player.
+- **MP:** removes the action's keyboard key.
+- **Reset <game> to default controls:** that game only.
+
+A button that another action already uses is swapped with it, so no action is left without a
+button and no button presses two actions. A keyboard key moves the same way. Zen1's own keys
+(Esc, F5, F9, Enter, 1, 2) cannot be used. The stick always drives the directions, and keys can be
+added for them.
+
+The change applies to both players and to every input that drives a cabinet button: the arcade
+panel, a USB controller, the Steam Deck and the keyboard's A S D / Z X C. Which physical button is
+"BUTTON 1" for each player is still set under Controllers, and does not change per game.
+
+Profiles are saved straight away in `Configurations/controls/<key>.toml`, one file per game. The key
+follows the game itself, not its file name:
+
+| Game | Key |
+| --- | --- |
+| Arcade set | the MAME set name (`mslug4`) |
+| Console cartridge | system + CRC32 of the cartridge, also inside a zip (`snes-b19ed489`) |
+| PlayStation 2 disc | `ps2-` + its serial (`ps2-sles-54161`) |
+
+So renaming or moving the file, rescanning the library and updating Zen1 keep the profile. A game
+with no file uses its default controls.

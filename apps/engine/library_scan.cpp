@@ -50,7 +50,7 @@ std::string lower(std::string s) {
 }
 
 void gameFields(std::ostringstream& o, const emu::GameInfo& g) {
-    o << "\"set\":" << json(g.set) << ",\"parent\":" << json(g.parent) << ",\"title\":" << json(g.title)
+    o << "\"set\":" << json(g.set) << ",\"profile\":" << json(g.set) << ",\"parent\":" << json(g.parent) << ",\"title\":" << json(g.title)
       << ",\"year\":" << json(g.year) << ",\"manufacturer\":" << json(g.manufacturer)
       << ",\"system\":" << json(g.system) << ",\"players\":" << g.players << ",\"buttons\":" << g.buttons
       << ",\"rotation\":" << g.rotation << ",\"joystick\":" << json(g.joystick)
@@ -208,7 +208,9 @@ std::string scanJson(const fs::path& gamesDir) {
                 const bool usable = real->implemented && discReason.empty();
                 const char* status = !usable ? "unsupported" : missingBios.empty() ? "ready" : "incomplete";
                 begin();
-                o << "\"set\":" << json(consoles::setIdFor(*real, p))
+                std::string profile = usable ? consoles::profileKey(p) : std::string();
+                if (profile.empty()) profile = consoles::setIdFor(*real, p);
+                o << "\"set\":" << json(consoles::setIdFor(*real, p)) << ",\"profile\":" << json(profile)
                   << ",\"supported\":" << (usable ? "true" : "false")
                   << ",\"status\":" << json(status) << ",\"zip\":" << json(p.string())
                   << ",\"rom\":" << json(p.string()) << ",\"console\":" << json(real->id)

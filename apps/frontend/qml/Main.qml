@@ -34,6 +34,12 @@ Window {
         if (p === "intro") startIntro()
         else if (p === "coin") { startIntro(); settle() }
         else if (p === "calibrate") { page = "calibrate"; calibrate.player = 0 }
+        else if (p === "gamecontrols") {
+            let t = zen1.selectedSet
+            for (let i = 0; i < zen1.games.length; ++i) if (zen1.games[i].set === zen1.selectedSet) t = zen1.games[i].title
+            gameControls.open(zen1.selectedSet, t)
+            page = "gamecontrols"
+        }
         else if (p !== "") page = p
         else if (launchOptions.skipIntro || !zen1.settings.introEnabled) afterIntro()
         else startIntro()
@@ -94,6 +100,7 @@ Window {
         else if (page === "settings") settings.handle(name)
         else if (page === "controls") controls.handle(name, fromP2 ? 1 : 0)
         else if (page === "buttons") buttons.handle(name)
+        else if (page === "gamecontrols") gameControls.handle(name)
         else if (page === "artwork") artworkPage.handle(name)
         else if (page === "test") test.handle(name)
         else if (page === "calibrate") calibrate.handle(name)
@@ -127,6 +134,8 @@ Window {
         // controls type arrow keys / Enter / Escape there).
         Keys.onPressed: (event) => {
             if (zen1.captureActive && event.key === Qt.Key_Escape) { zen1.cancelCapture(); event.accepted = true; return }
+            // A per-game control capture takes the key itself (any key but Zen1's own).
+            if (zen1.captureWantsKeys) { zen1.gameKeyCaptured(event.key, event.text); event.accepted = true; return }
             if (root.page === "test" && event.key === Qt.Key_Escape) { root.page = "controls"; event.accepted = true; return }
             const map = {}
             map[Qt.Key_Up] = "up"; map[Qt.Key_Down] = "down"; map[Qt.Key_Left] = "left"; map[Qt.Key_Right] = "right"
@@ -165,6 +174,7 @@ Window {
         onOpenControls: { controls.sel = 1; root.page = "controls" }
         onOpenTest: root.page = "test"
         onOpenArtwork: (set, title) => { artworkPage.open(set, title); root.page = "artwork" }
+        onOpenGameControls: (set, title) => { gameControls.open(set, title); root.page = "gamecontrols" }
     }
     ArtworkPage {
         id: artworkPage
@@ -184,6 +194,14 @@ Window {
         onOpenTest: root.page = "test"
         onOpenCalibrate: (player) => { calibrate.start(player); root.page = "calibrate" }
         onOpenButtons: (player) => { buttons.player = player; buttons.sel = 1; root.page = "buttons" }
+    }
+    GameControlsPage {
+        id: gameControls
+        anchors.fill: parent
+        visible: opacity > 0
+        opacity: root.page === "gamecontrols" ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        onBack: root.page = "settings"
     }
     ButtonsPage {
         id: buttons
