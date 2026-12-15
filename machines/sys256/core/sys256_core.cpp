@@ -111,7 +111,9 @@ std::string eglOpen(int w, int h, bool makeCurrent, EGLDisplay& display, EGLSurf
 
 class HeadlessGs : public CGSH_OpenGL {
 public:
-    HeadlessGs(int w, int h) : w_(w), h_(h), pixels_(static_cast<size_t>(w) * h, 0xff000000u) {}
+    HeadlessGs(int w, int h) : w_(w), h_(h), pixels_(static_cast<size_t>(w) * h, 0xff000000u) {
+        pboFailed_ = std::getenv("ZEN1_PLAY_SYNC_READBACK") != nullptr;  // diagnostics: the old waiting copy
+    }
 
     void InitializeImpl() override {
         // Runs on Play!'s GS thread, where an exception has no handler and would abort the whole
@@ -141,19 +143,55 @@ public:
     }
 
     void PresentBackbuffer() override {
-        readback_.resize(pixels_.size() * 4);
+        const size_t bytes = pixels_.size() * 4;
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glReadPixels(0, 0, w_, h_, GL_RGBA, GL_UNSIGNED_BYTE, readback_.data());
-        {
+        // Asynchronous read-back: this frame is copied into one pixel buffer while the previous
+        // frame's copy is read from the other, so the CPU does not wait for the GPU to finish
+        // drawing every frame (the picture shown is one frame behind). If mapping fails, the
+        // direct (waiting) copy is used, as before.
+        if (!pbo_[0] && !pboFailed_) {
+            glGenBuffers(2, pbo_);
+            for (GLuint b : pbo_) {
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, b);
+                glBufferData(GL_PIXEL_PACK_BUFFER, static_cast<GLsizeiptr>(bytes), nullptr, GL_STREAM_READ);
+            }
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            pboFailed_ = glGetError() != GL_NO_ERROR;
+        }
+        const unsigned char* src = nullptr;
+        if (!pboFailed_) {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_[pboIndex_]);
+            glReadPixels(0, 0, w_, h_, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+            if (pboFrames_ > 0) {
+                glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo_[pboIndex_ ^ 1]);
+                src = static_cast<const unsigned char*>(
+                    glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(bytes), GL_MAP_READ_BIT));
+                if (!src) pboFailed_ = true;
+            }
+            ++pboFrames_;
+            pboIndex_ ^= 1;
+        }
+        if (pboFailed_) {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+            readback_.resize(bytes);
+            glReadPixels(0, 0, w_, h_, GL_RGBA, GL_UNSIGNED_BYTE, readback_.data());
+            src = readback_.data();
+        }
+        if (src) {
             std::lock_guard<std::mutex> lk(m_);
             for (int y = 0; y < h_; ++y) {  // GL rows are bottom-up
-                const unsigned char* src = &readback_[static_cast<size_t>(h_ - 1 - y) * w_ * 4];
+                const unsigned char* row = &src[static_cast<size_t>(h_ - 1 - y) * w_ * 4];
                 std::uint32_t* dst = &pixels_[static_cast<size_t>(y) * w_];
-                for (int x = 0; x < w_; ++x, src += 4)
-                    dst[x] = 0xff000000u | (std::uint32_t(src[0]) << 16) | (std::uint32_t(src[1]) << 8) | src[2];
+                for (int x = 0; x < w_; ++x, row += 4)
+                    dst[x] = 0xff000000u | (std::uint32_t(row[0]) << 16) | (std::uint32_t(row[1]) << 8) | row[2];
             }
+        }
+        {
+            std::lock_guard<std::mutex> lk(m_);
             ++flips_;
         }
+        if (!pboFailed_ && src) glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         eglSwapBuffers(display_, surface_);
     }
 
@@ -173,6 +211,10 @@ private:
     EGLContext context_ = EGL_NO_CONTEXT;
     EGLSurface surface_ = EGL_NO_SURFACE;
     std::vector<unsigned char> readback_;
+    GLuint pbo_[2] = {0, 0};
+    int pboIndex_ = 0;
+    long pboFrames_ = 0;
+    bool pboFailed_ = false;
     std::mutex m_;
     std::vector<std::uint32_t> pixels_;
     long flips_ = 0;
@@ -180,6 +222,8 @@ private:
 };
 
 // ---- audio ----
+constexpr int kSpuBlocks = 8;
+
 class SoundSink : public CSoundHandler {
 public:
     void Reset() override {
@@ -313,6 +357,14 @@ public:
             config.SetPreferencePath(PREF_PS2_MC1_DIRECTORY, cfg.memoryCardDir / "mc1");
         }
         config.SetPreferenceBoolean(PREF_PS2_LIMIT_FRAMERATE, false);  // Zen1 paces the frames
+        // Sound in small pieces: Play! hands over its SPU output every N blocks of 45 samples. Its
+        // default (100 blocks = 102 ms) made most Zen1 frames carry no sound and one in six a tenth
+        // of a second, so the output queue (about 60 ms) ran dry between them: the stutter.
+        // 8 blocks = 8.2 ms, so every frame brings its own sound.
+        int spuBlocks = kSpuBlocks;
+        if (const char* e = std::getenv("ZEN1_PLAY_SPU_BLOCKS")) spuBlocks = std::clamp(std::atoi(e), 1, 400);  // diagnostics
+        config.SetPreferenceInteger(PREF_AUDIO_SPUBLOCKCOUNT, spuBlocks);
+        vm_.ReloadSpuBlockCount();  // the VM read the default when it was made
         vm_.ReloadFrameRateLimit();
         vm_.CreateGSHandler([this] {
             gs_ = new HeadlessGs(cfg_.width, cfg_.height);
@@ -339,6 +391,9 @@ public:
     }
 
     ~Sys256Machine() override {
+        if (lateFrames_ && cfg_.log)
+            cfg_.log("Play! core: " + std::to_string(lateFrames_) +
+                     " frames took over 200 ms (loading or a slow machine): the picture held and the sound paused");
         {
             std::lock_guard<std::mutex> lk(gate_);
             stopping_ = true;
@@ -389,7 +444,8 @@ public:
         gateCv_.notify_all();
         // Wait for the core to reach the next vertical blank (a slow frame, such
         // as a loading pause, shows the previous picture instead of stalling Zen1).
-        gateCv_.wait_for(lk, std::chrono::milliseconds(200), [this] { return done_ >= allowed_ || stopping_; });
+        if (!gateCv_.wait_for(lk, std::chrono::milliseconds(200), [this] { return done_ >= allowed_ || stopping_; }))
+            ++lateFrames_;  // the core spent over 200 ms on this frame: no picture or sound for it
         lk.unlock();
         if (gs_) gs_->copyTo(frame_);
     }
@@ -493,6 +549,7 @@ private:
     std::condition_variable gateCv_;
     long allowed_ = 0, done_ = 0;
     bool stopping_ = false;
+    long lateFrames_ = 0;
 };
 
 }  // namespace

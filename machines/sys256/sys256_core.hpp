@@ -10,6 +10,7 @@
 #include "zen1/emu/ps2.hpp"
 
 #include <array>
+#include <functional>
 
 #include <filesystem>
 #include <memory>
@@ -36,6 +37,8 @@ struct CoreConfig {
     // that holds the memory cards (mc0, mc1 as Play! directories).
     std::array<emu::ps2::Profile, 2> pads{emu::ps2::defaultProfile(), emu::ps2::defaultProfile()};
     std::filesystem::path memoryCardDir;
+    // Warnings for Zen1's log (set by the module; the core cannot reach the log itself).
+    std::function<void(const std::string&)> log;
     // Where Play!'s own settings file goes (it is created on first use).
     std::filesystem::path settingsDir;
 };

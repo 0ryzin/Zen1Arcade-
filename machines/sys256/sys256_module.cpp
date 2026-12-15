@@ -6,6 +6,8 @@
 // for next to the zip as MAME keeps it: <folder>/<set>/<disk>.chd.
 #include "sys256.hpp"
 
+#include "zen1/log.hpp"
+
 #include "sys256_core.hpp"
 #include "zen1/emu/games.hpp"
 #include "zen1/emu/roms.hpp"
@@ -188,6 +190,7 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
     cfg.eeScaleNum = d->eeNum;
     cfg.eeScaleDen = d->eeDen;
     cfg.settingsDir = fs::absolute(gamesDir, ec).parent_path() / "Saves" / "System256";
+    cfg.log = [](const std::string& m) { zen1::log::warn(m); };
     return createCore(cfg, error);
 }
 
@@ -210,6 +213,7 @@ std::unique_ptr<emu::Machine> createPs2Disc(const std::filesystem::path& image, 
     cfg.settingsDir = saves / "PS2";
     cfg.memoryCardDir = saves / "PS2" / "MemoryCards";
     cfg.pads = pads;
+    cfg.log = [](const std::string& m) { zen1::log::warn(m); };
     return createCore(cfg, error);
 }
 

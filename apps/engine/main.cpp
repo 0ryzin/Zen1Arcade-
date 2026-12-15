@@ -619,6 +619,8 @@ int main(int argc, char** argv) {
     bool vsyncPaces = true;  // presenting a frame really waits for the display
     bool lockToDisplay = false;
     Uint64 gamePeriodNs = 0, minLoopNs = 0;
+    long slowFrames = 0;
+    Uint64 longestFrameNs = 0;
     auto setPacing = [&] {
         lockToDisplay = unpaced || (vsyncPaces && gd.sync != "exact" && std::abs(displayHz - gameHz) / gameHz < 0.015);
         gamePeriodNs = static_cast<Uint64>(1e9 / gameHz);
@@ -883,7 +885,13 @@ int main(int argc, char** argv) {
                 applyInputScript(script, machineFrames++, in);
                 applyGameControls(gameControls, in);
                 machine->setInput(in);
+                const Uint64 frameStart = SDL_GetTicksNS();
                 machine->runFrame();
+                {  // how long the emulation itself took: frames slower than the game's own rate stutter
+                    const Uint64 took = SDL_GetTicksNS() - frameStart;
+                    if (gamePeriodNs && took > gamePeriodNs) ++slowFrames;
+                    longestFrameNs = std::max(longestFrameNs, took);
+                }
                 if (opt.stateSaveAt >= 0 && machineFrames == opt.stateSaveAt)
                     log::info(std::string("state: save ") + (saveStateFile(paths, setName, *machine) ? "ok" : "failed"));
                 machine->takeAudio(samples);
@@ -999,6 +1007,14 @@ int main(int argc, char** argv) {
     }
     if (opt.mode == Mode::Game && machine) saveNvram(paths, setName, *machine);
     log::info("exit: " + exitReason);
+    if (machine && machineFrames > 0) {
+        char b[200];
+        std::snprintf(b, sizeof b, "performance: %lld frames, %ld slower than the game's %.2f Hz (%.1f%%), longest %.0f ms",
+                      static_cast<long long>(machineFrames), slowFrames, gameHz,
+                      100.0 * static_cast<double>(slowFrames) / static_cast<double>(machineFrames),
+                      static_cast<double>(longestFrameNs) / 1e6);
+        log::info(b);
+    }
     ipc.send("exit " + exitReason);
     machine.reset();
     // SDL objects must go before SDL_Quit.

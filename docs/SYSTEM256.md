@@ -121,3 +121,55 @@ Milestones:
 5. Sound checked against the game (now: produced and at the right rate; not compared by ear).
 6. Real play on the Steam Deck: speed (JIT on x86-64), input latency, a person playing full matches.
 7. Status: experimental in the library now that 4 is done; "supported" only after 5 and 6.
+
+## Sound and speed (both Super Dragon Ball Z versions)
+
+The arcade game (System 256) and the PS2 disc run on the same Play! core, through the same sound
+and picture code in Zen1. Measured with the user's files, software OpenGL on 2 CPU cores, 2,400-3,600
+frames per run. Neither version has been measured on a real GPU or the Steam Deck.
+
+**Sound handed over in 102 ms lumps.** Play! collects its SPU output and passes it on every
+`audio.spublockcount` blocks of 45 samples, 100 by default: 4,500 samples, a tenth of a second. 84%
+(arcade) and 80% (PS2) of Zen1's frames brought no sound at all, and one in six brought 102 ms. Zen1
+now asks for 8 blocks (8.2 ms), so every frame brings its own sound (frames without sound: 0-1%,
+largest piece 33-41 ms).
+
+| | Before (100 blocks) | After (8 blocks) |
+| --- | --- | --- |
+| Sound behind the picture (queue + Play!'s own buffer), arcade | about 150 ms | about 65 ms |
+| The same, PS2 | about 165 ms | about 75 ms |
+| Gaps in a replay with frame-time jitter (60 s arcade / 72 s PS2) | 4 / 8 | 3 / 13 |
+| Pitch swing of the rate control | 11.5-11.9 cents | 12.6-13.1 cents |
+
+So the lumps made the sound lag the action by over a tenth of a second (hits are heard late). On
+their own, they did **not** cause the gaps: in a replay of the real per-frame delivery through a copy
+of Zen1's audio output (`AudioOut`, 60 ms target) with ±3 ms frame jitter and a late frame every
+5 s, the gaps and the pitch swing stay about the same.
+
+**What makes gaps: frames slower than the game.** Play! makes sound in step with emulated time. When
+a frame takes longer to emulate than it lasts (1/60 or 1/50 s), the sound card plays out its queue and
+then has nothing: a gap. On this machine, 24-32% of frames were slower than the game, and 10-27 per
+run took over 200 ms (loading: CHD/ISO reads, first use of shaders). No buffering can make up for
+that without delaying everything, so Zen1 does not try. The engine log now says how it went on the
+machine it ran on:
+
+    performance: 1500 frames, 354 slower than the game's 59.94 Hz (23.6%), longest 204 ms
+    Play! core: 11 frames took over 200 ms (loading or a slow machine): the picture held and the sound paused
+
+If that log shows a high share of slow frames on the Steam Deck, the stutter there is speed, not sound.
+
+**Picture read-back no longer waits for the GPU.** Each frame used to be copied out of OpenGL with a
+`glReadPixels` that waits until the GPU has finished drawing. It now goes into one of two pixel
+buffers and the previous frame is read from the other (the picture is one frame later, 17-20 ms).
+Software GL, same input, paired runs (`ZEN1_PLAY_SYNC_READBACK=1` gives the old copy):
+
+| Run | Arcade (emulated fps) | PS2 (emulated fps) |
+| --- | --- | --- |
+| 1 | 62.2 -> 67.8 | 66.5 -> 67.4 |
+| 2 | 54.4 -> 56.5 | 58.7 -> 68.6 |
+
+Faster in all four pairs, by 1-17%, but the same setting also varied by up to 15% between runs on this
+machine: a modest gain here. On a real GPU, where the wait is a real stall, the gain should be larger;
+not measured.
+
+`ZEN1_PLAY_SPU_BLOCKS=N` overrides the sound block count for measurements.
