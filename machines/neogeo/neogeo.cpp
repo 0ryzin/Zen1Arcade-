@@ -133,7 +133,8 @@ struct NeoGeoMachine::Ym : ymfm::ymfm_interface {
 NeoGeoMachine::NeoGeoMachine(const emu::GameInfo& info, emu::RegionMap regions, const std::string& protection)
     : info_(info), prot_(Protection::forId(protection)), regions_(std::move(regions)) {
     // Protected cartridges: decrypt program, sprites and fix layer before anything uses them.
-    if (!prot_.id.empty()) prot_.decrypt(regions_["maincpu"], regions_["sprites"], regions_["fixed"]);
+    if (!prot_.id.empty()) prot_.decrypt(regions_);
+    regions_.erase("audiocrypt");  // the encrypted M1 copy is no longer needed
     prog_ = &regions_["maincpu"];
     bios_ = &regions_["bios"];
     fixCart_ = &regions_["fixed"];
@@ -200,6 +201,7 @@ void NeoGeoMachine::reset() {
     palette_.fill(0);
     pens_.fill(0);
     bankBase_ = prog_->size() > 0x100000 ? 0x100000 : 0;
+    pvc_.reset();
     irqCold_ = true;  // the MVS starts with a pending IRQ3
     resetDevices();
 }
@@ -207,6 +209,11 @@ void NeoGeoMachine::reset() {
 // What the watchdog (and the reset line) restarts: the CPUs, the sound chip,
 // the LSPC and the system latch. Memory keeps its contents, as in MAME's soft
 // reset; the cold-boot IRQ3 is not raised again.
+void NeoGeoMachine::pvcBank() {
+    const std::uint32_t base = pvc_.bankBase();
+    if (base + 0x100000 <= prog_->size()) bankBase_ = base;
+}
+
 void NeoGeoMachine::resetDevices() {
     vramAddr_ = vramModulo_ = vramRead_ = 0;
     animSpeed_ = animCounter_ = animFrame_ = 0;
@@ -286,6 +293,7 @@ std::uint16_t NeoGeoMachine::read16(std::uint32_t a) {
     if (a < 0x200000) return static_cast<std::uint16_t>(ram_[a & 0xffff] << 8 | ram_[(a & 0xffff) + 1]);
     if (a < 0x300000) {
         if (prot_.protRead && a == prot_.protRead) return 0x9a37;  // SMA protection check
+        if (prot_.pvc() && a >= 0x2fe000) return pvc_.read(a);   // NEO-PVC cartridge RAM
         return word(*prog_, bankBase_ + (a & 0xfffff));
     }
     if (a < 0x320000) {
@@ -324,6 +332,10 @@ void NeoGeoMachine::write16(std::uint32_t a, std::uint16_t v) {
         ram_[(a & 0xffff) + 1] = static_cast<std::uint8_t>(v);
         return;
     }
+    if (prot_.pvc() && a >= 0x2fe000 && a < 0x300000) {  // NEO-PVC cartridge RAM; bank select in its last words
+        if (pvc_.write(a, v)) pvcBank();
+        return;
+    }
     if (prot_.bankSelect && a == prot_.bankSelect) {  // SMA scrambled bank select
         const std::uint32_t base = prot_.bankBase(v);
         if (base + 0x100000 <= prog_->size()) bankBase_ = base;
@@ -352,6 +364,11 @@ void NeoGeoMachine::write16(std::uint32_t a, std::uint16_t v) {
 
 void NeoGeoMachine::write8(std::uint32_t a, std::uint8_t v) {
     a &= 0xffffff;
+    if (prot_.pvc() && a >= 0x2fe000 && a < 0x300000) {
+        const std::uint16_t mask = (a & 1) ? 0x00ff : 0xff00;
+        if (pvc_.write(a & ~1u, static_cast<std::uint16_t>(v << 8 | v), mask)) pvcBank();
+        return;
+    }
     if (a >= 0x300000 && a < 0x320000 && (a & 1)) { watchdogKick_ = clock(); return; }  // watchdog (0x300001, mirrored)
     if (a >= 0x100000 && a < 0x200000) { ram_[a & 0xffff] = v; return; }
     if (a >= 0x320000 && a < 0x340000) {

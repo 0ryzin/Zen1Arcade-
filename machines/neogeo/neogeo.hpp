@@ -85,6 +85,7 @@ private:
     void writePalette(int index, std::uint16_t v);
     void updateIpl();
     void resetDevices();
+    void pvcBank();
     void soundCommand(std::uint8_t v);
     void updateNmi();
     void runZ80Until(double cycle);
@@ -94,6 +95,7 @@ private:
 
     emu::GameInfo info_;
     Protection prot_;
+    PvcRam pvc_;  // NEO-PVC cartridge RAM (Metal Slug 5); kept across watchdog resets, as on the board
     emu::RegionMap regions_;
     const std::vector<std::uint8_t>* prog_ = nullptr;
     const std::vector<std::uint8_t>* bios_ = nullptr;

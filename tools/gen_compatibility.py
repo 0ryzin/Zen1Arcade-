@@ -13,6 +13,22 @@ import sys
 
 # set -> (where it was tested, notes). Empty: no real ROM set has been run.
 TESTED = {
+    "mslug4": ("Partly: scripted headless run",
+               "Experimental. The real MVS set (NGM-2630, every file CRC-checked against MAME; CMC50 graphics and "
+               "Z80, NEO-PCM2 samples) with neogeo.zip: logos, intro, title, attract, coin, start, Soldier Select, "
+               "Mission 1 (the city, the motorbike chase, helicopters), continues, game over and a second game; 10 and "
+               "15-minute scripted runs without a crash, with sound. Not played by a person; later missions not reached; "
+               "not tried on the Steam Deck or the cabinet. See docs/NEOGEO_PROTECTION.md."),
+    "mslug5": ("Partly: scripted headless run",
+               "Experimental. The real set (NGM-2680, every file CRC-checked against MAME; NEO-PVC program and banks, "
+               "CMC50, NEO-PCM2) with neogeo.zip: logo, title, attract demo, coin, start, Mission 1 (canoes, the "
+               "waterfall, the boat chase, the temple), 15 minutes without a crash, with sound. Not played by a person; "
+               "later missions not reached; not tried on the Steam Deck or the cabinet. See docs/NEOGEO_PROTECTION.md."),
+    "mslug3b6": ("Partly: scripted headless run",
+                 "Experimental. A bootleg hack of Metal Slug 3 called Metal Slug 6 (the real Metal Slug 6 is an "
+                 "Atomiswave game, which Zen1 does not emulate). Needs mslug3.zip for graphics and sound. Title, How to "
+                 "Play, and in 15 scripted minutes many stages (desert, warehouse, a boss, snow, ruins, a ship, jungle, "
+                 "canyon, underwater) with sound. Not played by a person; not tried on the Steam Deck or the cabinet."),
     "mslug2": ("Partly: scripted headless run",
                "The real set (mslug2, every file CRC-checked against MAME) with the user's Neo Geo BIOS zip, under "
                "other file names (Metal Slug 2.zip, Neo Geo.zip): passes the game's watchdog copy check (it showed the "

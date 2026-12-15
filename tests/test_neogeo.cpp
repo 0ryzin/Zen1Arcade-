@@ -2,6 +2,8 @@
 // Neo Geo machine tests with a hand-written 68000 "BIOS", a hand-written
 // Z80 sound program and synthetic graphics. No SNK data is used.
 #include <cstdio>
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include "neogeo.hpp"
 #include "zen1/emu/games.hpp"
@@ -192,6 +194,63 @@ TEST("Neo Geo CMC42: graphics decryption is a permutation plus XOR (decrypting t
     CHECK(nz > a.size() / 2);  // the XOR stream turns zeros into data
 }
 
+TEST("Neo Geo PVC (Metal Slug 5): cartridge RAM packs and unpacks colours and selects banks as MAME does") {
+    neogeo::PvcRam r;
+    // Unpack: pen 0xf123 -> (g<<8|b), (s<<8|r).
+    CHECK(!r.write(0x2fffe0, 0xf123));
+    const std::uint16_t pen = 0xf123;
+    const int b = ((pen & 0x000f) << 1) | ((pen & 0x1000) >> 12), g = ((pen & 0x00f0) >> 3) | ((pen & 0x2000) >> 13);
+    const int red = ((pen & 0x0f00) >> 7) | ((pen & 0x4000) >> 14), sh = (pen & 0x8000) >> 15;
+    CHECK_EQ(r.read(0x2fffe2), static_cast<std::uint16_t>(g << 8 | b));
+    CHECK_EQ(r.read(0x2fffe4), static_cast<std::uint16_t>(sh << 8 | red));
+    // Pack the unpacked parts again: the same pen comes back.
+    CHECK(!r.write(0x2fffe8, r.read(0x2fffe2)));
+    CHECK(!r.write(0x2fffea, r.read(0x2fffe4)));
+    CHECK_EQ(r.read(0x2fffec), pen);
+    // Bank select: the last words; base = (ff8 >> 8 | ff9 << 8) + 0x100000, then acknowledged.
+    CHECK(r.write(0x2ffff0, 0x3412));
+    CHECK(r.write(0x2ffff2, 0x8002));
+    CHECK_EQ(r.bankBase(), static_cast<std::uint32_t>(((0x3412 >> 8) | (0x8002 << 8)) + 0x100000) & 0xffffffffu);
+    CHECK_EQ(r.read(0x2ffff0), static_cast<std::uint16_t>((0x3412 & 0xfe00) | 0x00a0));
+    CHECK_EQ(r.read(0x2ffff2), static_cast<std::uint16_t>(0x0002));
+    // Byte writes keep the other half.
+    CHECK(!r.write(0x2fe000, 0xab00, 0xff00));
+    CHECK(!r.write(0x2fe000, 0x00cd, 0x00ff));
+    CHECK_EQ(r.read(0x2fe000), static_cast<std::uint16_t>(0xabcd));
+}
+
+TEST("Neo Geo CMC50 M1, PCM2 and bootleg fix decoders only rearrange data (nothing lost or invented)") {
+    std::vector<std::uint8_t> crypt(0x80000);
+    for (size_t i = 0; i < crypt.size(); ++i) crypt[i] = static_cast<std::uint8_t>((i * 2654435761u) >> 13);
+    std::vector<std::uint8_t> z80;
+    neogeo::cmc50M1Decrypt(crypt, z80);
+    CHECK_EQ(z80.size(), static_cast<size_t>(0x90000));
+    for (size_t blk = 0; blk < 8; ++blk) {  // each 64 KB block is a permutation of the same block
+        std::vector<std::uint8_t> a(crypt.begin() + static_cast<std::ptrdiff_t>(blk << 16), crypt.begin() + static_cast<std::ptrdiff_t>((blk + 1) << 16));
+        std::vector<std::uint8_t> b(z80.begin() + static_cast<std::ptrdiff_t>(blk << 16), z80.begin() + static_cast<std::ptrdiff_t>((blk + 1) << 16));
+        std::sort(a.begin(), a.end());
+        std::sort(b.begin(), b.end());
+        CHECK(a == b);
+    }
+    CHECK(!std::equal(crypt.begin(), crypt.begin() + 0x10000, z80.begin()));
+    // PCM2 word swap: its own inverse.
+    std::vector<std::uint8_t> ym(0x10000);
+    for (size_t i = 0; i < ym.size(); ++i) ym[i] = static_cast<std::uint8_t>(i * 7 + (i >> 8));
+    const auto orig = ym;
+    neogeo::pcm2Decrypt(ym, 8);
+    CHECK(ym != orig);
+    neogeo::pcm2Decrypt(ym, 8);
+    CHECK(ym == orig);
+    // Bootleg fix bit order: a permutation of each byte's bits.
+    std::vector<std::uint8_t> fix(256);
+    for (size_t i = 0; i < 256; ++i) fix[i] = static_cast<std::uint8_t>(i);
+    neogeo::bootSfixDecrypt(fix, 2);
+    std::vector<std::uint8_t> sorted = fix;
+    std::sort(sorted.begin(), sorted.end());
+    for (size_t i = 0; i < 256; ++i) CHECK_EQ(sorted[i], static_cast<std::uint8_t>(i));
+    CHECK_EQ(fix[0x01], static_cast<std::uint8_t>(0x20));  // MAME bitswap<8>(7,6,0,4,3,2,1,5): bit 0 -> bit 5
+}
+
 TEST("Neo Geo: 120+ standard MVS games listed, needing neogeo.zip") {
     const auto* g = emu::findGame("mslug");
     CHECK(g != nullptr);
@@ -200,6 +259,13 @@ TEST("Neo Geo: 120+ standard MVS games listed, needing neogeo.zip") {
     CHECK(emu::findGame("kof97") != nullptr);
     CHECK(emu::findGame("garou") == nullptr);  // encrypted, untested: not listed
     CHECK(emu::findGame("mslug3a") == nullptr);  // other SMA key, untested: not listed
+    for (const char* set : {"mslug4", "mslug5", "mslug3b6"}) {  // CMC50/PCM2, PVC, bootleg: tested with real sets
+        const auto* gm = emu::findGame(set);
+        CHECK(gm != nullptr);
+        if (gm) CHECK_EQ(gm->buttonNames.size(), static_cast<size_t>(3));
+    }
+    CHECK(emu::findGame("mslug3b6")->title.find("bootleg") != std::string::npos);  // not the Atomiswave game
+    CHECK(emu::findGame("mslug6") == nullptr);
     const auto* ms3 = emu::findGame("mslug3");    // SMA + CMC42, tested with the real set
     CHECK(ms3 != nullptr);
     CHECK_EQ(ms3->buttonNames.size(), static_cast<size_t>(3));
@@ -355,4 +421,39 @@ TEST("Neo Geo (real ROM sets, optional): Metal Slug 2 passes its watchdog check 
     int lit = 0;
     for (int i = 0; i < 320 * 224; ++i) lit += (m->frame()[i] & 0xffffff) != 0;
     CHECK(lit > 50000);  // the mission, not the red-on-black warning
+}
+
+TEST("Neo Geo (real ROM sets, optional): Metal Slug 4, 5 and the Metal Slug 6 bootleg boot and play with sound") {
+    // ZEN1_NEOGEO_ROMS: mslug4.zip, mslug5.zip, mslug3b6.zip (+ mslug3.zip for its graphics), neogeo.zip.
+    const char* dir = std::getenv("ZEN1_NEOGEO_ROMS");
+    if (!dir) return;
+    for (const char* set : {"mslug4", "mslug5", "mslug3b6"}) {
+        std::string err;
+        auto mp = emu::createMachine(set, dir, &err);
+        if (!mp) continue;  // set not in this folder
+        auto* m = dynamic_cast<neogeo::NeoGeoMachine*>(mp.get());
+        CHECK_EQ(m->read16(0x100), static_cast<std::uint16_t>(0x4e45));  // "NE" of the cartridge header: decrypted
+        double sq = 0;
+        long n = 0;
+        int lit = 0;
+        for (int f = 0; f < 4200; ++f) {
+            emu::CabinetInput in{};
+            in.player[0].coin = f >= 1500 && f < 1506;
+            in.player[0].start = f >= 1600 && f < 1606;
+            in.player[0].right = f >= 1800;
+            in.player[0].button[0] = f >= 1800 && (f % 8) < 4;
+            m->setInput(in);
+            m->runFrame();
+            std::vector<std::int16_t> a;
+            m->takeAudio(a);
+            if (f >= 3000)
+                for (auto v : a) { sq += double(v) * v; ++n; }
+            if (f == 4199)
+                for (int i = 0; i < 320 * 224; ++i) lit += (m->frame()[i] & 0xffffff) > 0x101010;
+        }
+        std::printf("  %s: lit %d, audio rms %.0f\n", set, lit, n ? std::sqrt(sq / n) : 0.0);
+        CHECK(lit > 30000);                       // a playfield, not a black or warning screen
+        CHECK(n > 0 && std::sqrt(sq / n) > 300);  // music and effects
+        CHECK_EQ(m->read16(0xd00100), 0);         // no "copied board" flag
+    }
 }

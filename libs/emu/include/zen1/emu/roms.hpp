@@ -19,6 +19,7 @@ enum class RomLoad {
     Continue,    // next chunk of the previous file (MAME ROM_CONTINUE)
     Byte16,      // every other byte (68000 even/odd byte ROMs)
     WordSwap16,  // 16-bit words with bytes swapped
+    Word32Swap,  // 16-bit words with bytes swapped, every 4 bytes (two ROMs on a 32-bit bus)
     Word64,      // 16-bit words every 8 bytes (CPS1 graphics)
     Byte64,      // single bytes every 8 bytes (CPS1 graphics on 8-bit ROMs)
 };

@@ -1356,6 +1356,63 @@
     };
     v.push_back(std::move(g));
 }
+{   // Metal Slug 6 (bootleg of Metal Slug 3)
+    Def g;
+    g.info.set = "mslug3b6"; g.info.parent = "neogeo"; g.info.title = "Metal Slug 6 (bootleg of Metal Slug 3)";
+    g.info.year = "2000"; g.info.manufacturer = "bootleg"; g.info.rotation = 0;
+    g.info.buttonNames = {"Shoot", "Jump", "Grenade"};
+    g.protection = "boot_mslug3b6";
+    g.regionSizes = {{"maincpu", 0x500000}, {"fixed", 0x20000}, {"fixedbios", 0x20000}, {"zoomy", 0x20000}, {"audiobios", 0x20000}, {"audiocpu", 0x90000}, {"adpcma", 0x1000000}, {"sprites", 0x4000000}};
+    g.roms = {
+        {"maincpu", "299-p1.bin", 0x5f2fe228, 0x000000, 0x200000, RomLoad::WordSwap16},
+        {"maincpu", "299-p2.bin", 0x193fa835, 0x100000, 0x400000, RomLoad::WordSwap16},
+        {"fixed", "299-s1.bin", 0x6f8b9635, 0x000000, 0x20000, RomLoad::Plain},
+        {"fixedbios", "sfix.sfix", 0xc2ea0cfd, 0x000000, 0x20000, RomLoad::Plain},
+        {"zoomy", "000-lo.lo", 0x5a86cff2, 0x00000, 0x20000, RomLoad::Plain},
+        {"audiobios", "sm1.sm1", 0x94416d67, 0x00000, 0x20000, RomLoad::Plain},
+        {"audiocpu", "256-m1.m1", 0xeaeec116, 0x00000, 0x80000, RomLoad::Plain},
+        {"adpcma", "256-v1.v1", 0xf2690241, 0x000000, 0x400000, RomLoad::Plain},
+        {"adpcma", "256-v2.v2", 0x7e2a10bd, 0x400000, 0x400000, RomLoad::Plain},
+        {"adpcma", "256-v3.v3", 0x0eaec17c, 0x800000, 0x400000, RomLoad::Plain},
+        {"adpcma", "256-v4.v4", 0x9b4b22d4, 0xc00000, 0x400000, RomLoad::Plain},
+        {"sprites", "256-c1.c1", 0x5a79c34e, 0x0000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c2.c2", 0x944c362c, 0x0000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c3.c3", 0x6e69d36f, 0x1000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c4.c4", 0xb755b4eb, 0x1000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c5.c5", 0x7aacab47, 0x2000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c6.c6", 0xc698fd5d, 0x2000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c7.c7", 0xcfceddd2, 0x3000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "256-c8.c8", 0x4d9be34c, 0x3000001, 0x800000, RomLoad::Byte16},
+    };
+    v.push_back(std::move(g));
+}
+{   // Metal Slug 5 (NGM-2680)
+    Def g;
+    g.info.set = "mslug5"; g.info.parent = "neogeo"; g.info.title = "Metal Slug 5";
+    g.info.year = "2003"; g.info.manufacturer = "SNK Playmore"; g.info.rotation = 0;
+    g.info.buttonNames = {"Shoot", "Jump", "Grenade"};
+    g.protection = "pvc_mslug5";
+    g.regionSizes = {{"maincpu", 0x800000}, {"zoomy", 0x20000}, {"fixed", 0x20000}, {"fixedbios", 0x20000}, {"audiobios", 0x20000}, {"audiocpu", 0x90000}, {"audiocrypt", 0x80000}, {"adpcma", 0x1000000}, {"sprites", 0x4000000}};
+    g.roms = {
+        {"maincpu", "268-p1cr.p1", 0xd0466792, 0x000000, 0x400000, RomLoad::Word32Swap},
+        {"maincpu", "268-p2cr.p2", 0xfbf6b61e, 0x000002, 0x400000, RomLoad::Word32Swap},
+        {"zoomy", "000-lo.lo", 0x5a86cff2, 0x00000, 0x20000, RomLoad::Plain},
+        {"fixedbios", "sfix.sfix", 0xc2ea0cfd, 0x000000, 0x20000, RomLoad::Plain},
+        {"audiobios", "sm1.sm1", 0x94416d67, 0x00000, 0x20000, RomLoad::Plain},
+        {"audiocrypt", "268-m1.m1", 0x4a5a6e0e, 0x00000, 0x80000, RomLoad::Plain},
+        {"adpcma", "268-v1c.v1", 0xae31d60c, 0x000000, 0x800000, RomLoad::Plain},
+        {"adpcma", "268-v2c.v2", 0xc40613ed, 0x800000, 0x800000, RomLoad::Plain},
+        {"sprites", "268-c1c.c1", 0xab7c389a, 0x0000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "268-c2c.c2", 0x3560881b, 0x0000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "268-c3c.c3", 0x3af955ea, 0x1000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "268-c4c.c4", 0xc329c373, 0x1000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "268-c5c.c5", 0x959c8177, 0x2000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "268-c6c.c6", 0x010a831b, 0x2000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "268-c7c.c7", 0x6d72a969, 0x3000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "268-c8c.c8", 0x551d720e, 0x3000001, 0x800000, RomLoad::Byte16},
+    };
+    v.push_back(std::move(g));
+}
 {   // Magician Lord (NGM-005)
     Def g;
     g.info.set = "maglord"; g.info.parent = "neogeo"; g.info.title = "Magician Lord";
@@ -2893,6 +2950,31 @@
         {"adpcma", "071.v1", 0x50feffb0, 0x000000, 0x100000, RomLoad::Plain},
         {"sprites", "071.c1", 0x23d84a7a, 0x000000, 0x200000, RomLoad::Byte16},
         {"sprites", "071.c2", 0xce7b6248, 0x000001, 0x200000, RomLoad::Byte16},
+    };
+    v.push_back(std::move(g));
+}
+{   // Metal Slug 4 (NGM-2630)
+    Def g;
+    g.info.set = "mslug4"; g.info.parent = "neogeo"; g.info.title = "Metal Slug 4";
+    g.info.year = "2002"; g.info.manufacturer = "Mega / Noise Factory / Playmore"; g.info.rotation = 0;
+    g.info.buttonNames = {"Shoot", "Jump", "Grenade"};
+    g.protection = "pcm2_mslug4";
+    g.regionSizes = {{"maincpu", 0x500000}, {"zoomy", 0x20000}, {"fixed", 0x80000}, {"fixedbios", 0x20000}, {"audiobios", 0x20000}, {"audiocpu", 0x90000}, {"audiocrypt", 0x80000}, {"adpcma", 0x1000000}, {"sprites", 0x3000000}};
+    g.roms = {
+        {"maincpu", "263-p1.p1", 0x27e4def3, 0x000000, 0x100000, RomLoad::WordSwap16},
+        {"maincpu", "263-p2.sp2", 0xfdb7aed8, 0x100000, 0x400000, RomLoad::WordSwap16},
+        {"zoomy", "000-lo.lo", 0x5a86cff2, 0x00000, 0x20000, RomLoad::Plain},
+        {"fixedbios", "sfix.sfix", 0xc2ea0cfd, 0x000000, 0x20000, RomLoad::Plain},
+        {"audiobios", "sm1.sm1", 0x94416d67, 0x00000, 0x20000, RomLoad::Plain},
+        {"audiocrypt", "263-m1.m1", 0x46ac8228, 0x00000, 0x20000, RomLoad::Plain},
+        {"adpcma", "263-v1.v1", 0x01e9b9cd, 0x000000, 0x800000, RomLoad::Plain},
+        {"adpcma", "263-v2.v2", 0x4ab2bf81, 0x800000, 0x800000, RomLoad::Plain},
+        {"sprites", "263-c1.c1", 0x84865f8a, 0x0000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "263-c2.c2", 0x81df97f2, 0x0000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "263-c3.c3", 0x1a343323, 0x1000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "263-c4.c4", 0x942cfb44, 0x1000001, 0x800000, RomLoad::Byte16},
+        {"sprites", "263-c5.c5", 0xa748854f, 0x2000000, 0x800000, RomLoad::Byte16},
+        {"sprites", "263-c6.c6", 0x5c8ba116, 0x2000001, 0x800000, RomLoad::Byte16},
     };
     v.push_back(std::move(g));
 }
