@@ -77,7 +77,7 @@ QImage ArtCache::load(const QString& id, bool countRequest) {
         img = QImage();
         const QString path = pathOf(id);
         QImageReader r(path);
-        r.setAutoTransformEnabled(true);
+        r.setAutoTransform(true);
         const QSize sz = r.size();
         if (sz.isValid() && sz.width() > kWidth) r.setScaledSize(QSize(kWidth, qMax(1, sz.height() * kWidth / sz.width())));
         img = r.read();
