@@ -17,6 +17,7 @@
 #include "zen1/input/menu_nav.hpp"
 
 #include <QElapsedTimer>
+#include <QHash>
 #include <QFileSystemWatcher>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -29,6 +30,9 @@
 #include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
+
+#include <cstdint>
+#include <map>
 
 #include <array>
 #include <vector>
@@ -216,6 +220,14 @@ private:
     void finishCapture(const QString& msg);
     void applyArtwork();
     QStringList artworkCandidates(const QString& set) const;
+    QString artKey(const QString& set) const;
+    QString artworkRegistryFile() const;
+    QString registeredName(const QString& key) const;
+    bool resolveConsoleNames(const QString& console);
+    QHash<QString, std::map<std::uint32_t, std::string>> datCache_;
+    void refreshArtKeys();
+    QHash<QString, QString> artKeys_;  // set -> content key, rebuilt with the artwork
+    bool logoFirst_ = false;           // SETUP: game cards show the official logo first
     void downloadNext();
     void buildLibrary();
     QString collageFor(const QString& name, const QVariantList& members);

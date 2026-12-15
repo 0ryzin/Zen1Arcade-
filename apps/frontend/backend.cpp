@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
 
+#include "zen1/artwork_id.hpp"
+
 #include <cstdio>
 #include "zen1/input/menu_nav.hpp"
 #include "zen1/input/sfx_policy.hpp"
@@ -421,11 +423,14 @@ QString Backend::collageFor(const QString& name, const QVariantList& members) {
 // Images for a game, best first: the user's own files, then downloaded ones.
 QStringList Backend::artworkCandidates(const QString& set) const {
     QStringList out;
+    const QString key = artKey(set);
     const QStringList exts = {QStringLiteral(".png"), QStringLiteral(".jpg")};
-    for (const QString& ext : {QStringLiteral(".png"), QStringLiteral(".jpg"), QStringLiteral(".jpeg"), QStringLiteral(".webp")}) {
-        const QString f = artworkDir_ + QLatin1Char('/') + set + QStringLiteral("/custom") + ext;
-        if (QFileInfo::exists(f)) out << f;  // the user's own choice always wins
-    }
+    // The user's own choice always wins: kept under the game's content key, or (before) its set id.
+    for (const QString& dir : QStringList{key, set})
+        for (const QString& ext : {QStringLiteral(".png"), QStringLiteral(".jpg"), QStringLiteral(".jpeg"), QStringLiteral(".webp")}) {
+            const QString f = artworkDir_ + QLatin1Char('/') + dir + QStringLiteral("/custom") + ext;
+            if (QFileInfo::exists(f) && !out.contains(f)) out << f;
+        }
     for (const QString& kind : {QStringLiteral("card"), QStringLiteral("flyer"), QStringLiteral("boxart"),
                                 QStringLiteral("title"), QStringLiteral("snap"), QStringLiteral("marquee")})
         for (const QString& ext : exts) {
@@ -434,21 +439,52 @@ QStringList Backend::artworkCandidates(const QString& set) const {
         }
     for (const QString& ext : exts)
         if (QFileInfo::exists(artworkDir_ + QLatin1Char('/') + set + ext)) out << artworkDir_ + QLatin1Char('/') + set + ext;
+    // Downloaded, by content key (and the older set-id names). "logos": the official logo (consoles'
+    // Named_Logos, arcade marquees); shown first when SETUP asks for logos on the cards.
+    QStringList logos, others;
     for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"),
-                                QStringLiteral("marquees")}) {
-        const QString f = artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + set + QStringLiteral(".png");
-        if (QFileInfo::exists(f) && QFileInfo(f).size() > 0) out << f;
-    }
+                                QStringLiteral("marquees"), QStringLiteral("logos")})
+        for (const QString& name : QStringList{key, set}) {
+            const QString f = artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + name + QStringLiteral(".png");
+            if (QFileInfo::exists(f) && QFileInfo(f).size() > 0 && !out.contains(f) && !others.contains(f) && !logos.contains(f))
+                (kind == QStringLiteral("logos") ? logos : others) << f;
+        }
+    out << (logoFirst_ ? logos + others : others + logos);
     return out;
 }
 
+// The game's content key (its control-profile key: MAME set, cartridge CRC, disc serial): artwork found
+// for it stays with the game when its file is renamed or moved.
+QString Backend::artKey(const QString& set) const {
+    if (auto it = artKeys_.constFind(set); it != artKeys_.constEnd()) return it.value();
+    for (const auto& v : games_) {
+        const QVariantMap g = v.toMap();
+        if (g.value(QStringLiteral("set")).toString() != set) continue;
+        const QString k = g.value(QStringLiteral("profile")).toString();
+        return k.isEmpty() ? set : k;
+    }
+    return set;
+}
+
+void Backend::refreshArtKeys() {
+    artKeys_.clear();
+    for (const auto& v : games_) {
+        const QVariantMap g = v.toMap();
+        const QString k = g.value(QStringLiteral("profile")).toString();
+        artKeys_.insert(g.value(QStringLiteral("set")).toString(), k.isEmpty() ? g.value(QStringLiteral("set")).toString() : k);
+    }
+    logoFirst_ = loadSettings(settingsFile_).getString("library.card_art", "boxart") == "logo";
+}
+
 void Backend::applyArtwork() {
+    refreshArtKeys();
     const auto lib = loadSettings(libraryFile_);
     for (auto& v : games_) {
         QVariantMap g = v.toMap();
         const QString set = g.value(QStringLiteral("set")).toString();
         const QStringList c = artworkCandidates(set);
-        const QString chosen = QString::fromStdString(lib.getString("artwork." + set.toStdString()));
+        QString chosen = QString::fromStdString(lib.getString("artwork." + artKey(set).toStdString()));
+        if (chosen.isEmpty()) chosen = QString::fromStdString(lib.getString("artwork." + set.toStdString()));
         QString art = c.isEmpty() ? QString() : c.first();
         for (const QString& f : c)
             if (!chosen.isEmpty() && f.endsWith(chosen)) art = f;
@@ -472,12 +508,14 @@ void Backend::nextArtwork(const QString& set) {
         return;
     }
     auto lib = loadSettings(libraryFile_);
-    const QString chosen = QString::fromStdString(lib.getString("artwork." + set.toStdString()));
+    QString chosen = QString::fromStdString(lib.getString("artwork." + artKey(set).toStdString()));
+    if (chosen.isEmpty()) chosen = QString::fromStdString(lib.getString("artwork." + set.toStdString()));
     qsizetype i = 0;
     for (qsizetype k = 0; k < c.size(); ++k)
         if (!chosen.isEmpty() && c[k].endsWith(chosen)) i = k;
     const QString next = c[(i + 1) % c.size()];
-    lib.set("artwork." + set.toStdString(), QDir(artworkDir_).relativeFilePath(next).toStdString());
+    lib.remove("artwork." + set.toStdString());
+    lib.set("artwork." + artKey(set).toStdString(), QDir(artworkDir_).relativeFilePath(next).toStdString());
     lib.save(libraryFile_.toStdString());
     applyArtwork();
 }
@@ -489,10 +527,12 @@ void Backend::resetArtwork(const QString& set) {
     }
     auto lib = loadSettings(libraryFile_);
     lib.remove("artwork." + set.toStdString());
+    lib.remove("artwork." + artKey(set).toStdString());
     lib.save(libraryFile_.toStdString());
     bool removed = false;
-    for (const QString& ext : {QStringLiteral(".png"), QStringLiteral(".jpg"), QStringLiteral(".jpeg"), QStringLiteral(".webp")})
-        removed = QFile::remove(artworkDir_ + QLatin1Char('/') + set + QStringLiteral("/custom") + ext) || removed;
+    for (const QString& dir : QStringList{artKey(set), set})
+        for (const QString& ext : {QStringLiteral(".png"), QStringLiteral(".jpg"), QStringLiteral(".jpeg"), QStringLiteral(".webp")})
+            removed = QFile::remove(artworkDir_ + QLatin1Char('/') + dir + QStringLiteral("/custom") + ext) || removed;
     applyArtwork();
     setMessage(removed ? QStringLiteral("Your own image was removed: automatic artwork is back.")
                        : QStringLiteral("Artwork reset to automatic."));
@@ -533,10 +573,11 @@ void Backend::setCustomArtwork(const QString& set, const QString& file) {
         return;
     }
     if (set.isEmpty() || !QFileInfo(file).isFile()) return;
-    const QString dir = artworkDir_ + QLatin1Char('/') + set;
+    const QString dir = artworkDir_ + QLatin1Char('/') + artKey(set);
     QDir().mkpath(dir);
-    for (const QString& ext : {QStringLiteral(".png"), QStringLiteral(".jpg"), QStringLiteral(".jpeg"), QStringLiteral(".webp")})
-        QFile::remove(dir + QStringLiteral("/custom") + ext);
+    for (const QString& d : QStringList{dir, artworkDir_ + QLatin1Char('/') + set})
+        for (const QString& ext : {QStringLiteral(".png"), QStringLiteral(".jpg"), QStringLiteral(".jpeg"), QStringLiteral(".webp")})
+            QFile::remove(d + QStringLiteral("/custom") + ext);
     const QString ext = QFileInfo(file).suffix().toLower();
     if (!QFile::copy(file, dir + QStringLiteral("/custom.") + ext)) {
         setMessage(QStringLiteral("Could not copy that image."));
@@ -544,6 +585,7 @@ void Backend::setCustomArtwork(const QString& set, const QString& file) {
     }
     auto lib = loadSettings(libraryFile_);
     lib.remove("artwork." + set.toStdString());
+    lib.remove("artwork." + artKey(set).toStdString());
     lib.save(libraryFile_.toStdString());
     applyArtwork();
     setMessage(QStringLiteral("Your image is now this game's artwork. Reset it in SETUP to go back to automatic."));
@@ -554,8 +596,13 @@ void Backend::refreshArtwork(const QString& set) {
         setMessage(QStringLiteral("A collection's picture is made from its games' artwork."));
         return;
     }
-    for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"), QStringLiteral("marquees")})
-        QFile::remove(artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + set + QStringLiteral(".png"));
+    for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"),
+                                QStringLiteral("marquees"), QStringLiteral("logos")})
+        for (const QString& name : QStringList{artKey(set), set})
+            QFile::remove(artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + name + QStringLiteral(".png"));
+    auto reg = loadSettings(artworkRegistryFile());
+    reg.remove("names." + artKey(set).toStdString());
+    reg.save(artworkRegistryFile().toStdString());
     applyArtwork();
     downloadArtwork();
     setMessage(QStringLiteral("Looking for artwork online again."));
@@ -564,15 +611,25 @@ void Backend::refreshArtwork(const QString& set) {
 void Backend::downloadArtwork() {
     // Only for games Zen1 knows; never re-downloads what is already cached
     // (a failed download leaves an empty marker so it is not retried).
+    // Console games are first named by content (No-Intro DAT, below), so the
+    // file's own name does not matter.
     downloadQueue_.clear();
+    refreshArtKeys();
+    QStringList dats;
     for (const auto& v : games_) {
         const QVariantMap g = v.toMap();
         if (!g.contains(QStringLiteral("year")) && g.value(QStringLiteral("status")).toString() == QStringLiteral("unsupported"))
             continue;  // unrecognised file: no name to look up
         const QString set = g.value(QStringLiteral("set")).toString();
-        if (g.contains(QStringLiteral("console")) && g.value(QStringLiteral("romName")).toString().isEmpty()) continue;
-        for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames")}) {
-            const QString f = artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + set + QStringLiteral(".png");
+        const QString key = artKey(set);
+        const QString console = g.value(QStringLiteral("console")).toString();
+        if (!console.isEmpty() && g.value(QStringLiteral("romName")).toString().isEmpty()) continue;
+        if (!console.isEmpty() && !g.value(QStringLiteral("crcs")).toList().isEmpty() && registeredName(key).isEmpty() &&
+            !zen1::artwork::datSystemName(console.toStdString()).empty()) {
+            if (!resolveConsoleNames(console) && !dats.contains(console)) dats << console;
+        }
+        for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"), QStringLiteral("logos")}) {
+            const QString f = artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + key + QStringLiteral(".png");
             const QFileInfo fi(f);
             // An empty file marks "not found": look again after 30 days.
             const bool stale = fi.exists() && fi.size() == 0 && fi.lastModified().daysTo(QDateTime::currentDateTime()) > 30;
@@ -580,12 +637,62 @@ void Backend::downloadArtwork() {
                 downloadQueue_ << set + QLatin1Char('|') + kind;
         }
     }
+    // The DATs first: their names are used by the downloads queued after them.
+    for (const QString& c : dats) downloadQueue_.prepend(c + QStringLiteral("|dat"));
     if (downloadQueue_.isEmpty()) {
         artworkStatus_ = QStringLiteral("Artwork is up to date.");
         emit artworkChanged();
         return;
     }
     downloadNext();
+}
+
+QString Backend::artworkRegistryFile() const { return dataRoot_ + QStringLiteral("/Metadata/artwork-registry.toml"); }
+
+QString Backend::registeredName(const QString& key) const {
+    const auto reg = loadSettings(artworkRegistryFile());
+    const std::string over = reg.getString("override." + key.toStdString());
+    if (!over.empty()) return QString::fromStdString(over);
+    return QString::fromStdString(reg.getString("names." + key.toStdString()));
+}
+
+// Names every game of `console` from its cached No-Intro DAT. False when the DAT is not cached
+// yet (or is older than 90 days): it is then downloaded first.
+bool Backend::resolveConsoleNames(const QString& console) {
+    const QString file = dataRoot_ + QStringLiteral("/Metadata/no-intro/") + console + QStringLiteral(".dat");
+    const QFileInfo fi(file);
+    if (!fi.exists() || fi.size() == 0 || fi.lastModified().daysTo(QDateTime::currentDateTime()) > 90) return false;
+    if (!datCache_.contains(console)) {
+        QFile f(file);
+        if (!f.open(QIODevice::ReadOnly)) return false;
+        datCache_.insert(console, zen1::artwork::parseDatCrcs(f.readAll().toStdString()));
+    }
+    const auto& dat = datCache_[console];
+    auto reg = loadSettings(artworkRegistryFile());
+    bool changed = false;
+    for (const auto& v : games_) {
+        const QVariantMap g = v.toMap();
+        if (g.value(QStringLiteral("console")).toString() != console) continue;
+        const QString key = artKey(g.value(QStringLiteral("set")).toString());
+        if (!reg.getString("names." + key.toStdString()).empty()) continue;
+        std::vector<std::uint32_t> crcs;
+        for (const auto& c : g.value(QStringLiteral("crcs")).toList()) crcs.push_back(c.toString().toUInt(nullptr, 16));
+        const auto name = zen1::artwork::nameForCrcs(dat, crcs);
+        if (!name) continue;
+        reg.set("names." + key.toStdString(), *name);
+        changed = true;
+        // Earlier "not found" markers were looked up under the file's own name: try again.
+        for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"), QStringLiteral("logos")}) {
+            const QString f = artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + key + QStringLiteral(".png");
+            if (QFileInfo(f).exists() && QFileInfo(f).size() == 0) QFile::remove(f);
+        }
+        zen1::log::info("artwork: " + key.toStdString() + " is \"" + *name + "\" (No-Intro, by CRC)");
+    }
+    if (changed) {
+        QDir().mkpath(dataRoot_ + QStringLiteral("/Metadata"));
+        reg.save(artworkRegistryFile().toStdString());
+    }
+    return true;
 }
 
 void Backend::downloadNext() {
@@ -597,6 +704,40 @@ void Backend::downloadNext() {
     }
     const QStringList job = downloadQueue_.takeFirst().split(QLatin1Char('|'));
     const QString set = job[0], kind = job[1];
+    if (kind == QStringLiteral("dat")) {  // `set` is a console id: its No-Intro DAT from libretro-database
+        const QString console = set;
+        const QString name = QString::fromStdString(zen1::artwork::datSystemName(console.toStdString()));
+        const QString url = QString::fromStdString(loadSettings(settingsFile_).getString(
+                                "artwork.dat_source",
+                                "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/{system}.dat"))
+                                .replace(QStringLiteral("{system}"), QString::fromLatin1(QUrl::toPercentEncoding(name)));
+        artworkStatus_ = QStringLiteral("Identifying %1 games (No-Intro list)").arg(name);
+        emit artworkChanged();
+        QNetworkRequest req{QUrl(url)};
+        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zen1Arcade/") + version());
+        req.setTransferTimeout(60000);
+        QNetworkReply* reply = net_.get(req);
+        connect(reply, &QNetworkReply::finished, this, [this, reply, console] {
+            reply->deleteLater();
+            const QByteArray data = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
+            if (data.contains("game (")) {
+                const QString dir = dataRoot_ + QStringLiteral("/Metadata/no-intro");
+                QDir().mkpath(dir);
+                QSaveFile f(dir + QLatin1Char('/') + console + QStringLiteral(".dat"));
+                if (f.open(QIODevice::WriteOnly)) {
+                    f.write(data);
+                    f.commit();
+                }
+                datCache_.remove(console);
+                resolveConsoleNames(console);
+            } else {
+                zen1::log::warn("artwork: no No-Intro list for " + console.toStdString() + " (file names are used)");
+            }
+            QTimer::singleShot(150, this, &Backend::downloadNext);
+        });
+        return;
+    }
+    const QString key = artKey(set);
     QString tmpl;
     QVariantMap game;
     for (const auto& v : games_)
@@ -623,8 +764,11 @@ void Backend::downloadNext() {
         };
         static const QMap<QString, QString> kinds = {{QStringLiteral("flyers"), QStringLiteral("Named_Boxarts")},
                                                      {QStringLiteral("titles"), QStringLiteral("Named_Titles")},
-                                                     {QStringLiteral("ingames"), QStringLiteral("Named_Snaps")}};
-        QString name = game.value(QStringLiteral("romName")).toString();
+                                                     {QStringLiteral("ingames"), QStringLiteral("Named_Snaps")},
+                                                     {QStringLiteral("logos"), QStringLiteral("Named_Logos")}};
+        // The official No-Intro name when the cartridge was identified by its CRC, else the file's name.
+        QString name = registeredName(key);
+        if (name.isEmpty()) name = game.value(QStringLiteral("romName")).toString();
         for (QChar c : QStringLiteral("&*/:`<>?\\|\"")) name.replace(c, QLatin1Char('_'));
         tmpl = QString::fromStdString(loadSettings(settingsFile_).getString(
             "artwork.console_source", "https://raw.githubusercontent.com/libretro-thumbnails/{system}/master/{kind}/{name}.png"));
@@ -634,7 +778,9 @@ void Backend::downloadNext() {
     } else {
         tmpl = QString::fromStdString(loadSettings(settingsFile_).getString(
             "artwork.source", "https://adb.arcadeitalia.net/media/mame.current/{kind}/{set}.png"));
-        tmpl.replace(QStringLiteral("{kind}"), kind).replace(QStringLiteral("{set}"), set);
+        // Arcade: the marquee is the game's own logo artwork.
+        tmpl.replace(QStringLiteral("{kind}"), kind == QStringLiteral("logos") ? QStringLiteral("marquees") : kind)
+            .replace(QStringLiteral("{set}"), set);
     }
     artworkStatus_ = QStringLiteral("Downloading artwork: %1 (%2 left)").arg(set).arg(downloadQueue_.size());
     emit artworkChanged();
@@ -642,11 +788,11 @@ void Backend::downloadNext() {
     req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zen1Arcade/") + version());
     req.setTransferTimeout(15000);
     QNetworkReply* reply = net_.get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, set, kind] {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, key, kind] {
         reply->deleteLater();
         const QString dir = artworkDir_ + QStringLiteral("/downloaded/") + kind;
         QDir().mkpath(dir);
-        QSaveFile f(dir + QLatin1Char('/') + set + QStringLiteral(".png"));
+        QSaveFile f(dir + QLatin1Char('/') + key + QStringLiteral(".png"));
         const QByteArray data = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
         if (reply->error() != QNetworkReply::NoError && reply->error() != QNetworkReply::ContentNotFoundError) {
             // Network down: stop quietly and try again in 15 minutes (once).
@@ -765,6 +911,7 @@ QVariantMap Backend::settings() const {
     m[QStringLiteral("menuSounds")] = s.getBool("sound.menu", true);
     m[QStringLiteral("menuVolume")] = static_cast<int>(s.getInt("sound.menu_volume", 70));
     m[QStringLiteral("artworkDownload")] = s.getBool("artwork.download", true);
+    m[QStringLiteral("cardArt")] = QString::fromStdString(s.getString("library.card_art", "boxart"));
     m[QStringLiteral("musicEnabled")] = s.getBool("music.enabled", true);
     m[QStringLiteral("musicVolume")] = static_cast<int>(s.getInt("music.volume", 60));
     m[QStringLiteral("volume")] = volume_;
@@ -835,6 +982,7 @@ void Backend::setSetting(const QString& key, const QVariant& value) {
     if (!s.save(file.toStdString(), &err)) setMessage(QStringLiteral("Could not save setting: ") + QString::fromStdString(err));
     emit settingsChanged();
     if (key.startsWith(QStringLiteral("music."))) updateMusic(250);
+    if (key == QStringLiteral("library.card_art")) applyArtwork();
 }
 
 void Backend::playIntroSound(double seconds) {

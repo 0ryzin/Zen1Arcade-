@@ -247,3 +247,31 @@ TEST("Library: a BIOS zip is recognised by its contents, whatever it is called")
         if (stem.rfind("mslug", 0) == 0 || stem.rfind("Metal Slug", 0) == 0) CHECK(bios.empty());
     }
 }
+
+#include "zen1/artwork_id.hpp"
+
+TEST("Artwork: a No-Intro DAT gives the official name for a cartridge's CRC, whatever its file is called") {
+    const std::string dat = R"DAT(clrmamepro (
+	name "Nintendo - Super Nintendo Entertainment System"
+)
+
+game (
+	name "Super Mario World (USA)"
+	region "USA"
+	rom ( name "Super Mario World (USA).sfc" size 524288 crc B19ED489 md5 CDD3C8C37322978CA8669B34BC89C804 )
+)
+
+game (
+	name "Star Fox (USA) (Rev 2)"
+	rom ( name "Star Fox (USA) (Rev 2).sfc" size 1048576 crc 3D6E3C67 )
+)
+)DAT";
+    const auto m = zen1::artwork::parseDatCrcs(dat);
+    CHECK_EQ(m.size(), static_cast<size_t>(2));
+    CHECK_EQ(m.at(0xb19ed489u), std::string("Super Mario World (USA)"));
+    CHECK_EQ(*zen1::artwork::nameForCrcs(m, {0x12345678u, 0x3d6e3c67u}), std::string("Star Fox (USA) (Rev 2)"));
+    CHECK(!zen1::artwork::nameForCrcs(m, {0x1u}).has_value());
+    CHECK_EQ(zen1::artwork::thumbnailName("Tom & Jerry: The Movie"), std::string("Tom _ Jerry_ The Movie"));
+    CHECK_EQ(zen1::artwork::datSystemName("snes"), std::string("Nintendo - Super Nintendo Entertainment System"));
+    CHECK(zen1::artwork::datSystemName("ps2").empty());
+}

@@ -280,25 +280,29 @@ std::string setIdFor(const System& s, const fs::path& file) {
     return id;
 }
 
-std::string profileKey(const fs::path& file) {
-    // The game by its content, so a renamed or moved file keeps its settings:
-    // <system>-<crc32 of the cartridge> (zip: the cartridge inside), ps2-<disc serial>.
+namespace {
+struct ContentId {
+    std::string key;
+    std::vector<std::uint32_t> crcs;
+};
+
+// The game by its content, cached by path, size and time (a rescan does not read every cartridge again).
+ContentId contentId(const fs::path& file) {
     const System* sys = systemForFile(file);
     if (!sys && lower(file.extension().string()) == ".zip") sys = systemInZip(file);
     if (!sys) return {};
     if (sys->id == "ps2") {
         const auto disc = emu::ps2::readDisc(file);
         if (!disc || disc->serial.empty()) return {};
-        return "ps2-" + lower(disc->serial);
+        return {"ps2-" + lower(disc->serial), {}};
     }
     if (sys->id == "pcecd") return {};  // a disc: no cheap content id yet (falls back to the set name)
     std::error_code ec;
     const auto size = fs::file_size(file, ec);
     if (ec || size > 128ull * 1024 * 1024) return {};
     const auto mtime = fs::last_write_time(file, ec).time_since_epoch().count();
-    // Cached by path, size and time: a rescan does not read every cartridge again.
     static std::mutex m;
-    static std::map<std::string, std::pair<std::string, std::string>> cache;  // path -> (size:mtime, key)
+    static std::map<std::string, std::pair<std::string, ContentId>> cache;  // path -> (size:mtime, id)
     const std::string stamp = std::to_string(size) + ":" + std::to_string(mtime);
     {
         std::lock_guard<std::mutex> lk(m);
@@ -307,13 +311,24 @@ std::string profileKey(const fs::path& file) {
     const System* real = sys;
     auto img = readRom(file, &real, nullptr);
     if (!img || img->data.empty()) return {};
+    const auto& d = img->data;
+    ContentId id;
+    id.crcs.push_back(emu::crc32(d.data(), d.size()));
+    // The same cartridge without a header, as No-Intro lists it: iNES (16 bytes), copier (512).
+    if (d.size() > 16 && d[0] == 'N' && d[1] == 'E' && d[2] == 'S' && d[3] == 0x1a)
+        id.crcs.push_back(emu::crc32(d.data() + 16, d.size() - 16));
+    if (d.size() > 512 && d.size() % 1024 == 512) id.crcs.push_back(emu::crc32(d.data() + 512, d.size() - 512));
     char hex[16];
-    std::snprintf(hex, sizeof hex, "%08x", emu::crc32(img->data.data(), img->data.size()));
-    const std::string key = real->id + "-" + hex;
+    std::snprintf(hex, sizeof hex, "%08x", id.crcs.front());
+    id.key = real->id + "-" + hex;
     std::lock_guard<std::mutex> lk(m);
-    cache[file.string()] = {stamp, key};
-    return key;
+    cache[file.string()] = {stamp, id};
+    return id;
 }
+}  // namespace
+
+std::string profileKey(const fs::path& file) { return contentId(file).key; }
+std::vector<std::uint32_t> romCrcs(const fs::path& file) { return contentId(file).crcs; }
 
 std::string titleFromFileName(const std::string& stem) {
     std::string t;

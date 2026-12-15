@@ -210,7 +210,16 @@ std::string scanJson(const fs::path& gamesDir) {
                 begin();
                 std::string profile = usable ? consoles::profileKey(p) : std::string();
                 if (profile.empty()) profile = consoles::setIdFor(*real, p);
-                o << "\"set\":" << json(consoles::setIdFor(*real, p)) << ",\"profile\":" << json(profile)
+                o << "\"set\":" << json(consoles::setIdFor(*real, p)) << ",\"profile\":" << json(profile) << ",\"crcs\":[";
+                if (usable) {
+                    const auto crcs = consoles::romCrcs(p);
+                    for (size_t i = 0; i < crcs.size(); ++i) {
+                        char h[16];
+                        std::snprintf(h, sizeof h, "%08x", crcs[i]);
+                        o << (i ? "," : "") << json(h);
+                    }
+                }
+                o << "]"
                   << ",\"supported\":" << (usable ? "true" : "false")
                   << ",\"status\":" << json(status) << ",\"zip\":" << json(p.string())
                   << ",\"rom\":" << json(p.string()) << ",\"console\":" << json(real->id)

@@ -81,6 +81,8 @@ Item {
             { label: "Play the startup now", value: ">", kind: "action", run: function() { page.replayIntro() } },
             { header: "LIBRARY" },
             { label: "Download artwork automatically", key: "artwork.download", kind: "bool", cur: page.st.artworkDownload, value: page.onOff(page.st.artworkDownload) },
+            { label: "Game card picture", key: "library.card_art", kind: "choice", cur: page.st.cardArt, options: ["boxart", "logo"],
+              value: page.st.cardArt === "logo" ? "OFFICIAL LOGO" : "BOX ART / FLYER" },
             { label: "Download missing artwork now", value: ">", kind: "action", run: function() { zen1.downloadArtwork() } },
             { label: "Choose my own artwork for " + (page.selTitle || "the selected game"), value: ">", kind: "action", run: function() { page.openArtwork(zen1.selectedSet, page.selTitle) } },
             { label: "Next artwork for " + (page.selTitle || "the selected game"), value: ">", kind: "action", run: function() { zen1.nextArtwork(zen1.selectedSet) } },

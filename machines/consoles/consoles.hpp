@@ -79,5 +79,7 @@ std::unique_ptr<emu::Machine> create(const std::string& set, std::string* error)
 // A key for the game's own settings (controls) that follows its content, not its file name:
 // "<system>-<crc32>" for a cartridge (also inside a .zip), "ps2-<serial>" for a PS2 disc; "" if none.
 std::string profileKey(const std::filesystem::path& file);
+// The cartridge's CRC32s: as stored, then without an iNES or copier header (for No-Intro look-ups).
+std::vector<std::uint32_t> romCrcs(const std::filesystem::path& file);
 
 }  // namespace zen1::consoles
