@@ -6,6 +6,7 @@
 // remapping, live test and joystick calibration).
 #pragma once
 
+#include "artwork_fetcher.hpp"
 #include "input_watcher.hpp"
 #include "intro_audio.hpp"
 #include "menu_music.hpp"
@@ -31,12 +32,14 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include <atomic>
 #include <cstdint>
 #include <map>
 
 #include <array>
 #include <vector>
 
+class ArtCache;
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString version READ version CONSTANT)
@@ -158,6 +161,13 @@ public:
     Q_INVOKABLE void quit() { emit quitRequested(); }
     // Artwork
     Q_INVOKABLE void downloadArtwork();
+    // The grid's pictures: "image://art/..." for a file URL (kept in the thumbnail cache), whether it is in memory
+    // already (then it shows with no wait), and the cache's counters.
+    Q_INVOKABLE QString thumb(const QString& fileUrl) const;
+    Q_INVOKABLE bool thumbReady(const QString& thumbUrl) const;
+    Q_INVOKABLE QVariantMap artworkStats() const;
+    Q_INVOKABLE void resetArtworkStats();
+    void setArtCache(ArtCache* c);
     Q_INVOKABLE void nextArtwork(const QString& set);
     Q_INVOKABLE void resetArtwork(const QString& set);
     // Own artwork: images found in Artwork/import, Pictures, Downloads and
@@ -228,7 +238,15 @@ private:
     void refreshArtKeys();
     QHash<QString, QString> artKeys_;  // set -> content key, rebuilt with the artwork
     bool logoFirst_ = false;           // SETUP: game cards show the official logo first
-    void downloadNext();
+    void startArtworkDownload(bool userRequested);  // userRequested: also look again for what was not found
+    void runArtworkPictures();
+    void artworkRunFinished(const ArtReport& r);
+    ArtSources artworkSources() const;
+    QString artworkLedgerFile() const;
+    void loadArtworkLedger();
+    bool artFileGood(const QString& path) const;
+    void warmThumbnails();
+    void artFileBroken(const QString& path);
     void buildLibrary();
     QString collageFor(const QString& name, const QVariantList& members);
     void watchGameFolders();
@@ -289,7 +307,15 @@ private:
     bool rescanAfterGame_ = false;
 
     QNetworkAccessManager net_;
-    QStringList downloadQueue_;  // "set|kind"
+    zen1::artwork::Ledger ledger_;            // what was looked for, what came of it, when to look again
+    ArtworkFetcher fetcher_{&net_, &ledger_};
+    ArtCache* artCache_ = nullptr;
+    std::atomic<bool> warming_{false};
+    int artworkPhase_ = 0;                    // 1: the No-Intro lists, 2: the pictures
+    bool artworkForce_ = false, artworkRerun_ = false;
+    int artworkHave_ = 0, artworkWaiting_ = 0, artworkRetryCount_ = 0;
+    QString artworkDatProblem_;
+    mutable QHash<QString, QPair<qint64, qint64>> goodFiles_;  // path -> (size, mtime) of files already checked
     QString artworkStatus_;
 
     int calPlayer_ = -1;

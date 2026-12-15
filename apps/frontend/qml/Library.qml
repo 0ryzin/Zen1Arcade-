@@ -159,6 +159,21 @@ Item {
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Math.max(2, Theme.px(2)); color: Theme.pink; opacity: 0.6 }
     }
 
+    // For the build server's navigation test: how many cards in view have a picture, and how many of those are
+    // not showing it yet (they would show the placeholder).
+    function artStats() {
+        let visible = 0, withArt = 0, blank = 0
+        for (let i = 0; i < grid.count; ++i) {
+            const it = grid.itemAtIndex(i)
+            if (!it || it.y + it.height <= grid.contentY || it.y >= grid.contentY + grid.height) continue
+            const c = it.children[0]
+            if (!c) continue
+            ++visible
+            if (c.game && c.game.artwork) { ++withArt; if (!c.artShown) ++blank }
+        }
+        return { visible: visible, withArt: withArt, blank: blank, selected: grid.currentIndex, scroll: grid.contentY }
+    }
+
     // ---------------------------------------------------------------- grid
     GridView {
         id: grid

@@ -511,6 +511,48 @@ jobs:
           file build-diag/apps/diag/zen1-diag | grep -q "statically linked"
           strip build-diag/apps/diag/zen1-diag
 
+      - name: Artwork downloader and grid navigation
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+          SDL_VIDEO_DRIVER: offscreen
+          ZEN1_DATA_ROOT: ${{ runner.temp }}/zen1-art-root
+        run: |
+          set -o pipefail
+          T=build/apps/frontend/zen1_artwork_fetch_test
+          F="build/apps/frontend/zen1-arcade --windowed --size 1280x1024"
+          # 1. The downloader against a local provider that answers well and badly (must pass).
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 2 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1"
+          python3 tools/art_mock_server.py 8765 8766 c.pem k.pem & SRV=$!
+          sleep 1
+          code=0; $T --mock http://127.0.0.1:8765 --tls https://127.0.0.1:8766 2>&1 | tee art-mock.log || code=$?
+          kill $SRV || true
+          # 2. The real providers (informational: they are other people's servers).
+          $T --real 2>&1 | tee art-real.log || echo "REAL PROVIDER CHECK DID NOT PASS (see above)"
+          # 3. Grid navigation: pictures kept while a collection is opened and closed, then again after a restart.
+          python3 - <<'PY'
+          import os, random
+          from PIL import Image, ImageDraw
+          root = os.environ["ZEN1_DATA_ROOT"] + "/Artwork/downloaded/flyers"
+          os.makedirs(root, exist_ok=True)
+          for i, s in enumerate("1941 ffight ghouls mslug mspacman mk2 pacman sf2 sf2ce strider tmnt".split()):
+              random.seed(i)
+              im = Image.new("RGB", (900, 1200))
+              px = im.load()
+              for y in range(0, 1200):
+                  for x in range(0, 900, 3):
+                      v = (x * (i + 2) + y * 3 + random.randint(0, 60)) & 255
+                      px[x, y] = (v, (v * 2 + i * 20) & 255, 255 - v)
+              ImageDraw.Draw(im).rectangle((100, 100, 800, 1100), outline=(255, 255, 255), width=12)
+              im.save(f"{root}/{s}.png")
+          PY
+          echo "== first start (pictures are decoded once)"
+          $F --demo-library --demo-collection --page library --nav-selftest 10 --nav-collection "Capcom Collection" 2>&1 | tee art-nav-1.log || true
+          echo "== second start (thumbnails come from the thumbnail folder)"
+          $F --demo-library --demo-collection --page library --nav-selftest 10 --nav-collection "Capcom Collection" 2>&1 | tee art-nav-2.log || true
+          ls -la "$ZEN1_DATA_ROOT/Artwork/.thumbnails" | head -5
+          exit $code
+
       - name: AppImage
         env:
           LD_LIBRARY_PATH: /opt/sdl3/lib
@@ -527,6 +569,7 @@ jobs:
           ./linuxdeploy-x86_64.AppImage --appdir AppDir \
             --executable AppDir/usr/bin/zen1-arcade \
             --executable AppDir/usr/bin/zen1-engine \
+            --library /usr/lib/x86_64-linux-gnu/libssl.so.3 --library /usr/lib/x86_64-linux-gnu/libcrypto.so.3 \
             --desktop-file packaging/zen1-arcade.desktop \
             --icon-file packaging/zen1-arcade.png \
             --exclude-library 'libGLESv2.so*' --exclude-library 'libEGL.so*' \
@@ -543,6 +586,9 @@ jobs:
           SDL_VIDEO_DRIVER: offscreen
           SDL_RENDER_DRIVER: software
         run: |
+          # Secure (https) downloads need TLS inside the AppImage: the OpenSSL libraries are bundled.
+          ./Zen1Arcade-x86_64.AppImage --tls-check | tee tls-check.log
+          grep -q "^TLS: yes" tls-check.log
           ./Zen1Arcade-x86_64.AppImage --skip-intro --screenshot appimage-shell.png 2> appimage.log
           cat appimage.log
           test -s appimage-shell.png

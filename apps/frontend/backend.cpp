@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "backend.hpp"
 
+#include "art_cache.hpp"
 #include "zen1/artwork_id.hpp"
 
 #include <cstdio>
@@ -22,6 +23,7 @@
 #include <QPainter>
 #include <QDateTime>
 #include <QDir>
+#include <QThreadPool>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -32,6 +34,7 @@
 #include <QSaveFile>
 #include <QStandardPaths>
 #include <QMap>
+#include <QSet>
 #include <QUrl>
 
 #include <algorithm>
@@ -119,10 +122,17 @@ Backend::Backend(QObject* parent) : QObject(parent) {
     artworkApply_.setInterval(400);
     connect(&artworkApply_, &QTimer::timeout, this, &Backend::applyArtwork);
     artworkRetry_.setSingleShot(true);
-    artworkRetry_.setInterval(15 * 60 * 1000);
+    artworkRetry_.setInterval(5 * 60 * 1000);
     connect(&artworkRetry_, &QTimer::timeout, this, [this] {
-        if (settings().value(QStringLiteral("artworkDownload")).toBool()) downloadArtwork();
+        if (settings().value(QStringLiteral("artworkDownload")).toBool()) startArtworkDownload(false);
     });
+    fetcher_.setUserAgent(QStringLiteral("Zen1Arcade/") + version() + QStringLiteral(" (+https://github.com/0ryzin/Zen1Arcade-)"));
+    connect(&fetcher_, &ArtworkFetcher::status, this, [this](const QString& t) {
+        artworkStatus_ = t;
+        emit artworkChanged();
+    });
+    connect(&fetcher_, &ArtworkFetcher::saved, this, [this](const QString&, const QString&) { artworkApply_.start(); });
+    connect(&fetcher_, &ArtworkFetcher::finished, this, &Backend::artworkRunFinished);
     engineKill_.setSingleShot(true);
     connect(&engineKill_, &QTimer::timeout, this, [this] {
         // The engine said it was leaving but is still running: end it, so a
@@ -135,6 +145,14 @@ Backend::Backend(QObject* parent) : QObject(parent) {
 }
 
 Backend::~Backend() {
+    QThreadPool::globalInstance()->waitForDone(3000);  // the picture warm-up
+    if (artCache_) {
+        const auto m = artworkStats();
+        zen1::log::info("artwork cache: " + std::to_string(m.value(QStringLiteral("requests")).toULongLong()) + " requests, " +
+                        std::to_string(m.value(QStringLiteral("memoryHits")).toULongLong()) + " from memory, " +
+                        std::to_string(m.value(QStringLiteral("diskHits")).toULongLong()) + " from the thumbnail folder, " +
+                        std::to_string(m.value(QStringLiteral("decodes")).toULongLong()) + " decoded from the originals");
+    }
     if (engine_) {
         engine_->terminate();
         engine_->waitForFinished(2000);
@@ -167,6 +185,7 @@ bool Backend::init(QString* error) {
     }
     libraryFile_ = q(paths.configs() / "library.toml");
     artworkDir_ = q(paths.artwork());
+    loadArtworkLedger();
     if (engineDir_.isEmpty()) {
         // Installed / AppImage: next to the frontend. Build tree: ../engine.
         engineDir_ = qEnvironmentVariable("ZEN1_ENGINE_DIR", QCoreApplication::applicationDirPath());
@@ -249,7 +268,7 @@ void Backend::rescan() {
     });
     applyArtwork();
     watchGameFolders();
-    if (settings().value(QStringLiteral("artworkDownload")).toBool()) downloadArtwork();
+    if (settings().value(QStringLiteral("artworkDownload")).toBool()) startArtworkDownload(false);
 }
 
 // Folders created after start-up (new collections) are watched too.
@@ -446,7 +465,7 @@ QStringList Backend::artworkCandidates(const QString& set) const {
                                 QStringLiteral("marquees"), QStringLiteral("logos")})
         for (const QString& name : QStringList{key, set}) {
             const QString f = artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + name + QStringLiteral(".png");
-            if (QFileInfo::exists(f) && QFileInfo(f).size() > 0 && !out.contains(f) && !others.contains(f) && !logos.contains(f))
+            if (artFileGood(f) && !out.contains(f) && !others.contains(f) && !logos.contains(f))
                 (kind == QStringLiteral("logos") ? logos : others) << f;
         }
     out << (logoFirst_ ? logos + others : others + logos);
@@ -494,6 +513,7 @@ void Backend::applyArtwork() {
     }
     emit gamesChanged();
     buildLibrary();
+    warmThumbnails();
 }
 
 void Backend::nextArtwork(const QString& set) {
@@ -600,6 +620,10 @@ void Backend::refreshArtwork(const QString& set) {
                                 QStringLiteral("marquees"), QStringLiteral("logos")})
         for (const QString& name : QStringList{artKey(set), set})
             QFile::remove(artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + name + QStringLiteral(".png"));
+    for (const char* kind : {"flyers", "titles", "ingames", "logos"}) {
+        ledger_.clear(artKey(set).toStdString(), kind);
+        ledger_.clear(set.toStdString(), kind);
+    }
     auto reg = loadSettings(artworkRegistryFile());
     reg.remove("names." + artKey(set).toStdString());
     reg.save(artworkRegistryFile().toStdString());
@@ -608,43 +632,226 @@ void Backend::refreshArtwork(const QString& set) {
     setMessage(QStringLiteral("Looking for artwork online again."));
 }
 
-void Backend::downloadArtwork() {
-    // Only for games Zen1 knows; never re-downloads what is already cached
-    // (a failed download leaves an empty marker so it is not retried).
-    // Console games are first named by content (No-Intro DAT, below), so the
-    // file's own name does not matter.
-    downloadQueue_.clear();
+// ---------------------------------------------------------------- artwork downloads
+
+QString Backend::artworkLedgerFile() const { return dataRoot_ + QStringLiteral("/Metadata/artwork-ledger.tsv"); }
+
+// A cached picture is good when it is complete (checked from its two ends, once per version of the file).
+bool Backend::artFileGood(const QString& path) const {
+    const QFileInfo fi(path);
+    if (!fi.exists() || fi.size() < 64) return false;
+    const auto stamp = qMakePair(static_cast<qint64>(fi.size()), fi.lastModified().toMSecsSinceEpoch());
+    if (auto it = goodFiles_.constFind(path); it != goodFiles_.constEnd() && it.value() == stamp) return true;
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    const QByteArray head = f.read(64);
+    f.seek(fi.size() - 32);
+    const QByteArray tail = f.read(32);
+    if (!zen1::artwork::looksCompleteFromEnds(std::string_view(head.constData(), static_cast<size_t>(head.size())),
+                                              std::string_view(tail.constData(), static_cast<size_t>(tail.size())),
+                                              static_cast<std::uint64_t>(fi.size())))
+        return false;
+    goodFiles_.insert(path, stamp);
+    return true;
+}
+
+// Older versions marked "not found" with an empty file and never looked again for 30 days. Those become
+// ledger entries (so they are retried on the new schedule); damaged files are removed so they are fetched again.
+void Backend::loadArtworkLedger() {
+    ledger_.load(artworkLedgerFile().toStdString());
+    if (artworkDir_.isEmpty()) return;
+    bool changed = false;
+    for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"),
+                                QStringLiteral("marquees"), QStringLiteral("logos")}) {
+        const QDir dir(artworkDir_ + QStringLiteral("/downloaded/") + kind);
+        for (const QFileInfo& fi : dir.entryInfoList({QStringLiteral("*.png")}, QDir::Files)) {
+            if (fi.size() != 0) continue;
+            const QString key = fi.completeBaseName();
+            ledger_.record(key.toStdString(), (kind == QStringLiteral("marquees") ? QStringLiteral("logos") : kind).toStdString(),
+                           zen1::artwork::Outcome::NotFound, "earlier version", "empty marker",
+                           fi.lastModified().toSecsSinceEpoch());
+            QFile::remove(fi.absoluteFilePath());
+            changed = true;
+        }
+    }
+    if (changed) ledger_.save(artworkLedgerFile().toStdString());
+}
+
+ArtSources Backend::artworkSources() const {
+    const auto st = loadSettings(settingsFile_);
+    ArtSources s = defaultArtSources();
+    auto pick = [&st](QString& into, const char* key) {
+        const std::string v = st.getString(key, "");
+        if (!v.empty()) into = QString::fromStdString(v);
+    };
+    pick(s.arcade, "artwork.source");
+    pick(s.arcadeThumbs, "artwork.arcade_thumbs_source");
+    pick(s.console, "artwork.console_source");
+    pick(s.consoleMirror, "artwork.mirror_source");
+    pick(s.dat, "artwork.dat_source");
+    return s;
+}
+
+void Backend::downloadArtwork() { startArtworkDownload(true); }  // "Download missing artwork now"
+
+void Backend::startArtworkDownload(bool userRequested) {
+    if (fetcher_.running()) {
+        artworkRerun_ = true;  // games or settings changed meanwhile: once more when this run ends
+        if (userRequested) {
+            artworkStatus_ = QStringLiteral("Artwork download already running.");
+            emit artworkChanged();
+        }
+        return;
+    }
+    artworkRetry_.stop();
     refreshArtKeys();
-    QStringList dats;
+    artworkForce_ = userRequested;
+    QList<ArtJob> dats;
+    QStringList seen;
     for (const auto& v : games_) {
         const QVariantMap g = v.toMap();
         if (!g.contains(QStringLiteral("year")) && g.value(QStringLiteral("status")).toString() == QStringLiteral("unsupported"))
             continue;  // unrecognised file: no name to look up
+        const QString console = g.value(QStringLiteral("console")).toString();
+        const QString key = artKey(g.value(QStringLiteral("set")).toString());
+        if (console.isEmpty() || g.value(QStringLiteral("crcs")).toList().isEmpty() || !registeredName(key).isEmpty() ||
+            zen1::artwork::datSystemName(console.toStdString()).empty())
+            continue;
+        if (resolveConsoleNames(console) || seen.contains(console)) continue;
+        seen << console;
+        ArtJob j;
+        j.dat = true;
+        j.datConsole = console;
+        j.datName = QString::fromStdString(zen1::artwork::datSystemName(console.toStdString()));
+        j.datFile = dataRoot_ + QStringLiteral("/Metadata/no-intro/") + console + QStringLiteral(".dat");
+        j.key = j.set = console;
+        dats << j;
+    }
+    artworkPhase_ = dats.isEmpty() ? 2 : 1;
+    if (dats.isEmpty()) return runArtworkPictures();
+    artworkStatus_ = QStringLiteral("Identifying games (No-Intro lists)");
+    emit artworkChanged();
+    fetcher_.run(dats, artworkSources());
+}
+
+void Backend::runArtworkPictures() {
+    const qint64 now = QDateTime::currentSecsSinceEpoch();
+    static const QStringList kinds = {QStringLiteral("flyers"), QStringLiteral("logos"), QStringLiteral("titles"), QStringLiteral("ingames")};
+    // What the card shows comes first (box art, logos), then title screens and snapshots.
+    QList<ArtJob> byKind[4];
+    int have = 0, waiting = 0;
+    QSet<QString> queued;
+    static const QMap<QString, QString> repos = {
+        {QStringLiteral("nes"), QStringLiteral("Nintendo_-_Nintendo_Entertainment_System")},
+        {QStringLiteral("snes"), QStringLiteral("Nintendo_-_Super_Nintendo_Entertainment_System")},
+        {QStringLiteral("gb"), QStringLiteral("Nintendo_-_Game_Boy")},
+        {QStringLiteral("gbc"), QStringLiteral("Nintendo_-_Game_Boy_Color")},
+        {QStringLiteral("sms"), QStringLiteral("Sega_-_Master_System_-_Mark_III")},
+        {QStringLiteral("gg"), QStringLiteral("Sega_-_Game_Gear")},
+        {QStringLiteral("sg1000"), QStringLiteral("Sega_-_SG-1000")},
+        {QStringLiteral("md"), QStringLiteral("Sega_-_Mega_Drive_-_Genesis")},
+        {QStringLiteral("pce"), QStringLiteral("NEC_-_PC_Engine_-_TurboGrafx_16")},
+        {QStringLiteral("gba"), QStringLiteral("Nintendo_-_Game_Boy_Advance")},
+        {QStringLiteral("n64"), QStringLiteral("Nintendo_-_Nintendo_64")},
+        {QStringLiteral("a2600"), QStringLiteral("Atari_-_2600")},
+        {QStringLiteral("a7800"), QStringLiteral("Atari_-_7800")},
+        {QStringLiteral("32x"), QStringLiteral("Sega_-_32X")},
+        {QStringLiteral("ps2"), QStringLiteral("Sony_-_PlayStation_2")},
+    };
+    for (const auto& v : games_) {
+        const QVariantMap g = v.toMap();
+        if (!g.contains(QStringLiteral("year")) && g.value(QStringLiteral("status")).toString() == QStringLiteral("unsupported"))
+            continue;
         const QString set = g.value(QStringLiteral("set")).toString();
         const QString key = artKey(set);
         const QString console = g.value(QStringLiteral("console")).toString();
-        if (!console.isEmpty() && g.value(QStringLiteral("romName")).toString().isEmpty()) continue;
-        if (!console.isEmpty() && !g.value(QStringLiteral("crcs")).toList().isEmpty() && registeredName(key).isEmpty() &&
-            !zen1::artwork::datSystemName(console.toStdString()).empty()) {
-            if (!resolveConsoleNames(console) && !dats.contains(console)) dats << console;
+        QString name;
+        QString system;
+        if (!console.isEmpty()) {
+            system = repos.value(console);
+            if (system.isEmpty()) continue;  // no picture collection for this system
+            // The official No-Intro name when the cartridge was identified by its CRC, else the file's name.
+            name = registeredName(key);
+            if (name.isEmpty()) name = g.value(QStringLiteral("romName")).toString();
+            if (name.isEmpty()) continue;
         }
-        for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"), QStringLiteral("logos")}) {
+        for (int k = 0; k < 4; ++k) {
+            const QString& kind = kinds[k];
             const QString f = artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + key + QStringLiteral(".png");
-            const QFileInfo fi(f);
-            // An empty file marks "not found": look again after 30 days.
-            const bool stale = fi.exists() && fi.size() == 0 && fi.lastModified().daysTo(QDateTime::currentDateTime()) > 30;
-            if ((!fi.exists() || stale) && !downloadQueue_.contains(set + QLatin1Char('|') + kind))
-                downloadQueue_ << set + QLatin1Char('|') + kind;
+            if (QFileInfo::exists(f)) {
+                if (artFileGood(f)) { ++have; continue; }  // a valid copy is never fetched again
+                zen1::log::warn("artwork: " + f.toStdString() + " is damaged: fetching it again");
+                QFile::remove(f);
+                goodFiles_.remove(f);
+            }
+            if (!ledger_.due(key.toStdString(), kind.toStdString(), now, artworkForce_)) { ++waiting; continue; }
+            if (queued.contains(key + QLatin1Char('|') + kind)) continue;  // the same game under two file names
+            queued.insert(key + QLatin1Char('|') + kind);
+            ArtJob j;
+            j.key = key;
+            j.set = set;
+            j.kind = kind;
+            j.title = g.value(QStringLiteral("title")).toString();
+            j.name = name;
+            j.arcade = console.isEmpty();
+            j.system = console.isEmpty() ? QStringLiteral("MAME") : system;
+            j.savePath = f;
+            byKind[k] << j;
         }
     }
-    // The DATs first: their names are used by the downloads queued after them.
-    for (const QString& c : dats) downloadQueue_.prepend(c + QStringLiteral("|dat"));
-    if (downloadQueue_.isEmpty()) {
-        artworkStatus_ = QStringLiteral("Artwork is up to date.");
+    QList<ArtJob> jobs;
+    for (auto& l : byKind) jobs << l;
+    artworkHave_ = have;
+    artworkWaiting_ = waiting;
+    artworkPhase_ = 2;
+    if (jobs.isEmpty()) {
+        artworkStatus_ = QStringLiteral("Artwork already available locally (%1 pictures)%2.").arg(have)
+                             .arg(waiting > 0 ? QStringLiteral("; %1 with no match will be checked again later").arg(waiting) : QString());
+        zen1::log::info("artwork: nothing to download: " + std::to_string(have) + " on disk, " + std::to_string(waiting) + " not due");
+        ledger_.save(artworkLedgerFile().toStdString());
         emit artworkChanged();
         return;
     }
-    downloadNext();
+    artworkStatus_ = QStringLiteral("Searching for artwork (%1 pictures)").arg(jobs.size());
+    emit artworkChanged();
+    fetcher_.run(jobs, artworkSources());
+}
+
+void Backend::artworkRunFinished(const ArtReport& r) {
+    ledger_.save(artworkLedgerFile().toStdString());
+    if (artworkPhase_ == 1) {  // the No-Intro lists are in: name the games, then fetch the pictures
+        datCache_.clear();
+        for (const QString& c : QStringList{QStringLiteral("nes"), QStringLiteral("snes"), QStringLiteral("gb"), QStringLiteral("gbc"),
+                                            QStringLiteral("sms"), QStringLiteral("gg"), QStringLiteral("sg1000"), QStringLiteral("md"),
+                                            QStringLiteral("pce"), QStringLiteral("gba"), QStringLiteral("n64"), QStringLiteral("a2600"),
+                                            QStringLiteral("a7800"), QStringLiteral("32x"), QStringLiteral("ps2")})
+            resolveConsoleNames(c);
+        artworkDatProblem_ = r.anyProblem() ? ArtworkFetcher::summary(r) : QString();
+        return runArtworkPictures();
+    }
+    applyArtwork();
+    QString text = ArtworkFetcher::summary(r);
+    if (r.saved == 0 && !r.anyProblem() && r.notFound == 0)
+        text = QStringLiteral("Artwork already available locally (%1 pictures).").arg(artworkHave_);
+    else if (artworkHave_ > 0 && r.saved > 0)
+        text += QStringLiteral(" %1 already on disk.").arg(artworkHave_);
+    if (!artworkDatProblem_.isEmpty() && !r.anyProblem()) text += QStringLiteral(" (Game list: %1)").arg(artworkDatProblem_);
+    artworkStatus_ = text;
+    zen1::log::info("artwork: " + text.toStdString());
+    emit artworkChanged();
+    if (r.anyProblem() || r.stoppedEarly > 0) {
+        // Not "offline": whatever it was is in the log. Look again later, a little less often each time.
+        const auto delay = zen1::artwork::retryDelay(r.worst == zen1::artwork::Outcome::Saved ? zen1::artwork::Outcome::Network : r.worst,
+                                                     ++artworkRetryCount_);
+        artworkRetry_.setInterval(static_cast<int>(std::max<std::int64_t>(30, delay)) * 1000);
+        artworkRetry_.start();
+    } else {
+        artworkRetryCount_ = 0;
+    }
+    if (artworkRerun_) {
+        artworkRerun_ = false;
+        QTimer::singleShot(500, this, [this] { startArtworkDownload(false); });
+    }
 }
 
 QString Backend::artworkRegistryFile() const { return dataRoot_ + QStringLiteral("/Metadata/artwork-registry.toml"); }
@@ -681,11 +888,8 @@ bool Backend::resolveConsoleNames(const QString& console) {
         if (!name) continue;
         reg.set("names." + key.toStdString(), *name);
         changed = true;
-        // Earlier "not found" markers were looked up under the file's own name: try again.
-        for (const QString& kind : {QStringLiteral("flyers"), QStringLiteral("titles"), QStringLiteral("ingames"), QStringLiteral("logos")}) {
-            const QString f = artworkDir_ + QStringLiteral("/downloaded/") + kind + QLatin1Char('/') + key + QStringLiteral(".png");
-            if (QFileInfo(f).exists() && QFileInfo(f).size() == 0) QFile::remove(f);
-        }
+        // Looked up before under the file's own name: look again under the official one.
+        for (const char* kind : {"flyers", "titles", "ingames", "logos"}) ledger_.clear(key.toStdString(), kind);
         zen1::log::info("artwork: " + key.toStdString() + " is \"" + *name + "\" (No-Intro, by CRC)");
     }
     if (changed) {
@@ -693,123 +897,6 @@ bool Backend::resolveConsoleNames(const QString& console) {
         reg.save(artworkRegistryFile().toStdString());
     }
     return true;
-}
-
-void Backend::downloadNext() {
-    if (downloadQueue_.isEmpty()) {
-        artworkStatus_ = QStringLiteral("Artwork download finished.");
-        emit artworkChanged();
-        applyArtwork();
-        return;
-    }
-    const QStringList job = downloadQueue_.takeFirst().split(QLatin1Char('|'));
-    const QString set = job[0], kind = job[1];
-    if (kind == QStringLiteral("dat")) {  // `set` is a console id: its No-Intro DAT from libretro-database
-        const QString console = set;
-        const QString name = QString::fromStdString(zen1::artwork::datSystemName(console.toStdString()));
-        const QString url = QString::fromStdString(loadSettings(settingsFile_).getString(
-                                "artwork.dat_source",
-                                "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat/no-intro/{system}.dat"))
-                                .replace(QStringLiteral("{system}"), QString::fromLatin1(QUrl::toPercentEncoding(name)));
-        artworkStatus_ = QStringLiteral("Identifying %1 games (No-Intro list)").arg(name);
-        emit artworkChanged();
-        QNetworkRequest req{QUrl(url)};
-        req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zen1Arcade/") + version());
-        req.setTransferTimeout(60000);
-        QNetworkReply* reply = net_.get(req);
-        connect(reply, &QNetworkReply::finished, this, [this, reply, console] {
-            reply->deleteLater();
-            const QByteArray data = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
-            if (data.contains("game (")) {
-                const QString dir = dataRoot_ + QStringLiteral("/Metadata/no-intro");
-                QDir().mkpath(dir);
-                QSaveFile f(dir + QLatin1Char('/') + console + QStringLiteral(".dat"));
-                if (f.open(QIODevice::WriteOnly)) {
-                    f.write(data);
-                    f.commit();
-                }
-                datCache_.remove(console);
-                resolveConsoleNames(console);
-            } else {
-                zen1::log::warn("artwork: no No-Intro list for " + console.toStdString() + " (file names are used)");
-            }
-            QTimer::singleShot(150, this, &Backend::downloadNext);
-        });
-        return;
-    }
-    const QString key = artKey(set);
-    QString tmpl;
-    QVariantMap game;
-    for (const auto& v : games_)
-        if (v.toMap().value(QStringLiteral("set")).toString() == set) game = v.toMap();
-    if (game.contains(QStringLiteral("console"))) {
-        // Consoles: the libretro-thumbnails collections, by No-Intro name
-        // (characters that cannot be in file names become "_").
-        static const QMap<QString, QString> repos = {
-            {QStringLiteral("nes"), QStringLiteral("Nintendo_-_Nintendo_Entertainment_System")},
-            {QStringLiteral("snes"), QStringLiteral("Nintendo_-_Super_Nintendo_Entertainment_System")},
-            {QStringLiteral("gb"), QStringLiteral("Nintendo_-_Game_Boy")},
-            {QStringLiteral("gbc"), QStringLiteral("Nintendo_-_Game_Boy_Color")},
-            {QStringLiteral("sms"), QStringLiteral("Sega_-_Master_System_-_Mark_III")},
-            {QStringLiteral("gg"), QStringLiteral("Sega_-_Game_Gear")},
-            {QStringLiteral("sg1000"), QStringLiteral("Sega_-_SG-1000")},
-            {QStringLiteral("md"), QStringLiteral("Sega_-_Mega_Drive_-_Genesis")},
-            {QStringLiteral("pce"), QStringLiteral("NEC_-_PC_Engine_-_TurboGrafx_16")},
-            {QStringLiteral("gba"), QStringLiteral("Nintendo_-_Game_Boy_Advance")},
-            {QStringLiteral("n64"), QStringLiteral("Nintendo_-_Nintendo_64")},
-            {QStringLiteral("a2600"), QStringLiteral("Atari_-_2600")},
-            {QStringLiteral("a7800"), QStringLiteral("Atari_-_7800")},
-            {QStringLiteral("32x"), QStringLiteral("Sega_-_32X")},
-            {QStringLiteral("ps2"), QStringLiteral("Sony_-_PlayStation_2")},
-        };
-        static const QMap<QString, QString> kinds = {{QStringLiteral("flyers"), QStringLiteral("Named_Boxarts")},
-                                                     {QStringLiteral("titles"), QStringLiteral("Named_Titles")},
-                                                     {QStringLiteral("ingames"), QStringLiteral("Named_Snaps")},
-                                                     {QStringLiteral("logos"), QStringLiteral("Named_Logos")}};
-        // The official No-Intro name when the cartridge was identified by its CRC, else the file's name.
-        QString name = registeredName(key);
-        if (name.isEmpty()) name = game.value(QStringLiteral("romName")).toString();
-        for (QChar c : QStringLiteral("&*/:`<>?\\|\"")) name.replace(c, QLatin1Char('_'));
-        tmpl = QString::fromStdString(loadSettings(settingsFile_).getString(
-            "artwork.console_source", "https://raw.githubusercontent.com/libretro-thumbnails/{system}/master/{kind}/{name}.png"));
-        tmpl.replace(QStringLiteral("{system}"), repos.value(game.value(QStringLiteral("console")).toString()))
-            .replace(QStringLiteral("{kind}"), kinds.value(kind))
-            .replace(QStringLiteral("{name}"), QString::fromLatin1(QUrl::toPercentEncoding(name)));
-    } else {
-        tmpl = QString::fromStdString(loadSettings(settingsFile_).getString(
-            "artwork.source", "https://adb.arcadeitalia.net/media/mame.current/{kind}/{set}.png"));
-        // Arcade: the marquee is the game's own logo artwork.
-        tmpl.replace(QStringLiteral("{kind}"), kind == QStringLiteral("logos") ? QStringLiteral("marquees") : kind)
-            .replace(QStringLiteral("{set}"), set);
-    }
-    artworkStatus_ = QStringLiteral("Downloading artwork: %1 (%2 left)").arg(set).arg(downloadQueue_.size());
-    emit artworkChanged();
-    QNetworkRequest req{QUrl(tmpl)};
-    req.setHeader(QNetworkRequest::UserAgentHeader, QStringLiteral("Zen1Arcade/") + version());
-    req.setTransferTimeout(15000);
-    QNetworkReply* reply = net_.get(req);
-    connect(reply, &QNetworkReply::finished, this, [this, reply, key, kind] {
-        reply->deleteLater();
-        const QString dir = artworkDir_ + QStringLiteral("/downloaded/") + kind;
-        QDir().mkpath(dir);
-        QSaveFile f(dir + QLatin1Char('/') + key + QStringLiteral(".png"));
-        const QByteArray data = reply->error() == QNetworkReply::NoError ? reply->readAll() : QByteArray();
-        if (reply->error() != QNetworkReply::NoError && reply->error() != QNetworkReply::ContentNotFoundError) {
-            // Network down: stop quietly and try again in 15 minutes (once).
-            downloadQueue_.clear();
-            artworkStatus_ = QStringLiteral("Artwork download unavailable (offline?): will try again later");
-            emit artworkChanged();
-            applyArtwork();
-            if (!artworkRetry_.isActive()) artworkRetry_.start();
-            return;
-        }
-        if (f.open(QIODevice::WriteOnly)) {
-            if (data.startsWith("\x89PNG")) f.write(data);  // else: empty marker, not found
-            f.commit();
-        }
-        if (data.startsWith("\x89PNG")) artworkApply_.start();  // show it straight away
-        QTimer::singleShot(150, this, &Backend::downloadNext);  // be gentle with the server
-    });
 }
 
 void Backend::setSelectedSet(const QString& s) {
@@ -873,7 +960,7 @@ void Backend::useDemoLibrary(bool withCollection) {
     }
     emit gamesChanged();
     emit selectedChanged();
-    buildLibrary();
+    applyArtwork();  // (pictures in the Artwork folder, if any: the navigation test uses them)
 }
 
 // ---------------------------------------------------------------- settings
@@ -1989,4 +2076,75 @@ void Backend::resetGameControls(const QString& set) {
     }
     setMessage(QStringLiteral("%1: back to its default controls. Other games are unchanged.").arg(g.title));
     emit gameControlsChanged();
+}
+
+// ---------------------------------------------------------------- the grid's picture cache
+
+void Backend::setArtCache(ArtCache* c) {
+    artCache_ = c;
+    if (!c) return;
+    c->onBroken = [this](const QString& path) {  // from a loader thread
+        QMetaObject::invokeMethod(this, [this, path] { artFileBroken(path); }, Qt::QueuedConnection);
+    };
+}
+
+QString Backend::thumb(const QString& fileUrl) const {
+    if (!artCache_ || fileUrl.isEmpty() || !fileUrl.startsWith(QStringLiteral("file:"))) return fileUrl;
+    return ArtCache::urlFor(QUrl(fileUrl).toLocalFile());
+}
+
+bool Backend::thumbReady(const QString& thumbUrl) const { return artCache_ && artCache_->contains(thumbUrl); }
+
+QVariantMap Backend::artworkStats() const {
+    QVariantMap m;
+    if (!artCache_) return m;
+    const auto s = artCache_->stats();
+    m[QStringLiteral("requests")] = static_cast<qulonglong>(s.requests);
+    m[QStringLiteral("memoryHits")] = static_cast<qulonglong>(s.memoryHits);
+    m[QStringLiteral("diskHits")] = static_cast<qulonglong>(s.diskHits);
+    m[QStringLiteral("decodes")] = static_cast<qulonglong>(s.decodes);
+    m[QStringLiteral("broken")] = static_cast<qulonglong>(s.broken);
+    m[QStringLiteral("megabytes")] = static_cast<double>(s.bytes) / (1024.0 * 1024.0);
+    m[QStringLiteral("entries")] = s.entries;
+    return m;
+}
+
+void Backend::resetArtworkStats() {
+    if (artCache_) artCache_->resetStats();
+}
+
+// Decode the library's pictures ahead of need on a worker thread (the grid then shows them at once), in grid order,
+// until the memory budget is nearly used; the rest are loaded from the thumbnail folder as they come into view.
+void Backend::warmThumbnails() {
+    if (!artCache_ || warming_.exchange(true)) return;
+    QStringList paths;
+    auto add = [&paths](const QVariant& v) {
+        const QString u = v.toMap().value(QStringLiteral("artwork")).toString();
+        if (u.startsWith(QStringLiteral("file:"))) paths << QUrl(u).toLocalFile();
+    };
+    for (const auto& v : items_) add(v);     // what the grid shows now (collections' collages too)
+    for (const auto& v : games_) add(v);     // then the rest, so a collection opens with its pictures ready
+    ArtCache* cache = artCache_;
+    QThreadPool::globalInstance()->start([this, cache, paths] {
+        cache->warm(paths);
+        warming_ = false;
+    });
+}
+
+void Backend::artFileBroken(const QString& path) {
+    // Only what was downloaded: the user's own pictures are never touched.
+    if (!path.startsWith(artworkDir_ + QStringLiteral("/downloaded/"))) return;
+    const QFileInfo fi(path);
+    QString kind = QFileInfo(fi.absolutePath()).fileName();
+    if (kind == QStringLiteral("marquees")) kind = QStringLiteral("logos");
+    zen1::log::warn("artwork: " + path.toStdString() + " cannot be read: removed, will be fetched again");
+    QFile::remove(path);
+    goodFiles_.remove(path);
+    ledger_.record(fi.completeBaseName().toStdString(), kind.toStdString(), zen1::artwork::Outcome::BadImage, "cache",
+                   "the file could not be decoded", QDateTime::currentSecsSinceEpoch());
+    ledger_.save(artworkLedgerFile().toStdString());
+    artworkApply_.start();
+    QTimer::singleShot(3000, this, [this] {
+        if (settings().value(QStringLiteral("artworkDownload")).toBool()) startArtworkDownload(false);
+    });
 }

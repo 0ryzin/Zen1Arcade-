@@ -12,6 +12,9 @@ Item {
     property real pulse: 0
     readonly property bool unsupported: (game.status || "") === "unsupported"
     readonly property bool collection: (game.kind || "") === "collection"
+    // The picture comes from the thumbnail cache; one already in memory shows at once (no placeholder flash)
+    readonly property string thumbSource: game.artwork ? zen1.thumb(game.artwork) : ""
+    readonly property bool artShown: !game.artwork || art.status === Image.Ready
     readonly property color accent: unsupported ? Theme.red : Theme.cyan
     readonly property color hue: {
         const sys = game.system || ""
@@ -103,21 +106,21 @@ Item {
         // Artwork: the whole image over a darkened, cropped copy of itself
         Image {
             anchors.fill: parent
-            source: art.visible ? art.source : ""
+            asynchronous: !zen1.thumbReady(card.thumbSource)
+            source: art.visible ? card.thumbSource : ""
             fillMode: Image.PreserveAspectCrop
-            sourceSize.width: 320
-            asynchronous: true
+            sourceSize.width: 400
             opacity: 0.35
         }
         Image {
             id: art
             anchors.fill: parent
             anchors.margins: Theme.px(4)
-            source: card.game.artwork || ""
+            asynchronous: !zen1.thumbReady(card.thumbSource)
+            source: card.thumbSource
             visible: status === Image.Ready
             fillMode: Image.PreserveAspectFit
             sourceSize.width: 400
-            asynchronous: true
             opacity: card.unsupported ? 0.45 : 1
         }
 

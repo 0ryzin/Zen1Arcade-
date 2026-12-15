@@ -19,6 +19,7 @@ add_executable(zen1_tests
     test_fourway.cpp
     test_sys256.cpp
     test_collections.cpp
+    test_artwork_fetch.cpp
     test_ps2.cpp
     test_game_controls.cpp
     ../apps/engine/library_scan.cpp)

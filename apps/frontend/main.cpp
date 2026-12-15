@@ -12,6 +12,7 @@
 //   --open-collection NAME         start inside that collection
 //   --windowed --size WxH          window instead of fullscreen
 
+#include "art_cache.hpp"
 #include "backend.hpp"
 #include "intro_audio.hpp"
 
@@ -21,6 +22,7 @@
 
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QImage>
@@ -29,9 +31,12 @@
 #include <QQmlContext>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QSslSocket>
 #include <QTimer>
 #include <QtQml>
 
+#include <algorithm>
+#include <cstdint>
 #include <csignal>
 #include <cstdio>
 #include <execinfo.h>
@@ -100,6 +105,10 @@ int main(int argc, char* argv[]) {
     QGuiApplication::setApplicationVersion(QString::fromStdString(zen1::kVersion));
     const QStringList args = QGuiApplication::arguments();
 
+    if (args.contains(QStringLiteral("--tls-check"))) {  // can this build make https connections?
+        std::printf("TLS: %s (%s)\n", QSslSocket::supportsSsl() ? "yes" : "NO", qPrintable(QSslSocket::sslLibraryVersionString()));
+        return QSslSocket::supportsSsl() ? 0 : 1;
+    }
     const QString shotPath = argValue(args, QStringLiteral("--screenshot"));
     const QString recordDir = argValue(args, QStringLiteral("--record-intro"));
     const int fps = argValue(args, QStringLiteral("--fps"), QStringLiteral("30")).toInt();
@@ -133,6 +142,16 @@ int main(int argc, char* argv[]) {
     options[QStringLiteral("introTime")] = argValue(args, QStringLiteral("--intro-time"), QStringLiteral("-1")).toDouble();
 
     QQmlApplicationEngine engine;
+    {
+        // The grid's pictures: decoded thumbnails kept in memory (budget: artwork.cache_mb) and on disk.
+        zen1::Settings st;
+        st.load(zen1::DataPaths{zen1::defaultDataRoot()}.settingsFile());
+        const qint64 mb = std::max<std::int64_t>(32, st.getInt("artwork.cache_mb", 160));
+        auto* cache = new ArtCache(QString::fromStdString((zen1::DataPaths{zen1::defaultDataRoot()}.artwork() / ".thumbnails").string()),
+                                   mb * 1024 * 1024);
+        engine.addImageProvider(QStringLiteral("art"), cache);  // the engine owns it
+        backend.setArtCache(cache);
+    }
     engine.rootContext()->setContextProperty(QStringLiteral("zen1"), &backend);
     engine.rootContext()->setContextProperty(QStringLiteral("startupError"), ok ? QString() : error);
     engine.rootContext()->setContextProperty(QStringLiteral("launchOptions"), options);
@@ -148,6 +167,62 @@ int main(int argc, char* argv[]) {
     } else {
         window->setGeometry(screen->geometry());
         window->showFullScreen();
+    }
+
+    // Navigation test (CI): open and close a collection N times and report whether the grid's pictures stayed.
+    //   --nav-selftest N --open-collection-name NAME
+    if (const int navRounds = argValue(args, QStringLiteral("--nav-selftest"), QStringLiteral("0")).toInt(); navRounds > 0) {
+        const QString coll = argValue(args, QStringLiteral("--nav-collection"), QStringLiteral("Capcom Collection"));
+        QTimer::singleShot(3500, &app, [&app, &backend, &engine, window, navRounds, coll] {
+            QObject* lib = engine.rootObjects().first()->findChild<QObject*>(QStringLiteral("library"));
+            auto frames = [window](int n) {  // let the scene render n frames (or 400 ms pass)
+                for (int i = 0; i < n; ++i) {
+                    QEventLoop loop;
+                    QTimer t;
+                    t.setSingleShot(true);
+                    QObject::connect(&t, &QTimer::timeout, &loop, &QEventLoop::quit);
+                    QObject::connect(window, &QQuickWindow::frameSwapped, &loop, &QEventLoop::quit, Qt::SingleShotConnection);
+                    t.start(400);
+                    window->update();
+                    loop.exec();
+                }
+            };
+            auto sample = [lib](const char* when, int* blank) {
+                QVariant r;
+                QMetaObject::invokeMethod(lib, "artStats", Q_RETURN_ARG(QVariant, r));
+                const QVariantMap m = r.toMap();
+                std::fprintf(stderr, "nav-test: %-28s cards in view %2d, with picture %2d, not showing it %2d, selected %d, scroll %.0f\n", when,
+                             m.value(QStringLiteral("visible")).toInt(), m.value(QStringLiteral("withArt")).toInt(),
+                             m.value(QStringLiteral("blank")).toInt(), m.value(QStringLiteral("selected")).toInt(),
+                             m.value(QStringLiteral("scroll")).toDouble());
+                if (blank) *blank += m.value(QStringLiteral("blank")).toInt();
+            };
+            if (!lib) { std::fprintf(stderr, "nav-test: no library page\n"); app.exit(3); return; }
+            frames(30);
+            int ignore = 0, blankAfter = 0;
+            sample("start (settled)", &ignore);
+            const auto before = backend.artworkStats();
+            backend.resetArtworkStats();
+            for (int i = 1; i <= navRounds; ++i) {
+                backend.enterCollection(coll);
+                frames(1);
+                sample("inside, one frame later", &blankAfter);
+                frames(20);
+                backend.leaveCollection();
+                frames(1);
+                sample("back, one frame later", &blankAfter);
+                frames(20);
+            }
+            const auto s = backend.artworkStats();
+            std::fprintf(stderr,
+                         "nav-test: %d round trips: %llu picture requests, %llu from memory, %llu from the thumbnail folder, %llu decoded from originals; cache %.1f MB in %d pictures (before the test: %llu decodes)\n",
+                         navRounds, s.value(QStringLiteral("requests")).toULongLong(), s.value(QStringLiteral("memoryHits")).toULongLong(),
+                         s.value(QStringLiteral("diskHits")).toULongLong(), s.value(QStringLiteral("decodes")).toULongLong(),
+                         s.value(QStringLiteral("megabytes")).toDouble(), s.value(QStringLiteral("entries")).toInt(),
+                         before.value(QStringLiteral("decodes")).toULongLong());
+            std::fprintf(stderr, "nav-test: pictures missing one frame after a view change, summed over all samples: %d\n", blankAfter);
+            app.exit(0);
+        });
     }
     QObject::connect(&backend, &Backend::quitRequested, &app, &QGuiApplication::quit);
     // While a game runs the frontend stays open, black, under the game's

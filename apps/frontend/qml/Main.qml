@@ -157,6 +157,7 @@ Window {
 
     Library {
         id: library
+        objectName: "library"
         anchors.fill: parent
         visible: opacity > 0
         opacity: root.page === "library" ? 1 : 0
