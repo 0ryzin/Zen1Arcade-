@@ -267,23 +267,30 @@ public:
         const int target = bytesPerSec_ * 60 / 1000;  // 60 ms
         int queued = SDL_GetAudioStreamQueued(stream_);
         ++pushes_;
-        if (pushes_ > 30 && queued < bytesPerSec_ * 3 / 1000) {
-            // The device ran dry: a gap in the sound (SDL keeps a few samples back for its resampler,
-            // so "dry" is never exactly 0). Going on with an empty queue would make a tiny
-            // gap at every small delay after it (crackling) until the rate correction had slowly
-            // filled the queue again, so the cushion is put back at once: one short pause instead.
-            ++underruns_;
+        // Start with the whole cushion: built up only by the rate correction, it took seconds, and until
+        // then any small delay was a gap. And when the device ran dry (SDL keeps a few samples back for its
+        // resampler, so "dry" is never exactly 0) put it back at once: going on with an empty queue makes a
+        // tiny gap at every small delay after it, which is heard as crackling. One short pause instead.
+        const bool dry = queued < bytesPerSec_ * 3 / 1000;
+        if (dry) {
+            if (pushes_ > 1) ++underruns_;
             silence_.assign(static_cast<size_t>(target) * 3 / 4 / sizeof(std::int16_t) & ~size_t{1}, 0);
             SDL_PutAudioStreamData(stream_, silence_.data(), static_cast<int>(silence_.size() * sizeof(std::int16_t)));
-            queued = static_cast<int>(silence_.size() * sizeof(std::int16_t));
+            queued += static_cast<int>(silence_.size() * sizeof(std::int16_t));
         }
         if (queued > target * 5) {  // after a stall: drop the backlog instead of lagging
             SDL_ClearAudioStream(stream_);
             queued = 0;
             ++drops_;
         }
-        const double err = static_cast<double>(queued - target) / target;
-        ratio_ = ratio_ * 0.9 + std::clamp(1.0 + err * 0.01, 0.985, 1.015) * 0.1;
+        // Play slightly faster or slower so the queue stays at its target. The game's clock and the sound
+        // card's always differ a little (or a lot: a 59.19 Hz game shown at 60 Hz), so the correction that
+        // is needed all the time is learned (drift_). Without that the queue came to rest wherever the
+        // error happened to be large enough: at a third of the target, or at twice of it.
+        level_ = dry ? target * 0.75 : level_ + 0.08 * (queued - level_);
+        const double err = std::clamp((level_ - target) / target, -1.0, 1.0);
+        drift_ = std::clamp(drift_ + err * 6e-5, -0.015, 0.015);
+        ratio_ = std::clamp(1.0 + drift_ + err * 0.03, 0.98, 1.02);
         if (pushes_ > 120) {
             ratioMin_ = std::min(ratioMin_, ratio_);
             ratioMax_ = std::max(ratioMax_, ratio_);
@@ -318,6 +325,7 @@ private:
     SDL_AudioStream* stream_ = nullptr;
     int bytesPerSec_ = 0;
     double ratio_ = 1.0;
+    double level_ = 0, drift_ = 0;
     float gain_ = 1.0f;
 };
 

@@ -192,6 +192,8 @@ without a GPU. "CPU side" means OpenGL drawing was switched off, which stands in
 6. **The gap counter was blind.** "0 underruns" in earlier notes meant nothing: SDL always keeps a few samples
    back, so the test for an empty queue never fired. It is fixed, and after a gap the 45 ms cushion is put back at
    once instead of crackling on an empty queue.
+   The rate control now also learns the steady difference between the game's clock and the sound card's; before, the
+   cushion came to rest at a third of its size (or at twice of it) in every game Zen1 runs, not only this one.
 7. Play!'s own list of fixes per game (`GameConfig.xml`) was not in Zen1. It is built in now. Super Dragon Ball Z is
    not in the list; other PS2 games are.
 
@@ -200,6 +202,9 @@ without a GPU. "CPU side" means OpenGL drawing was switched off, which stands in
 | Software OpenGL, real time asked for (of 50 frames a second) | 10.5 | 23.0 |
 | Graphics thread, CPU side, per frame | 12.8 ms | 7 ms |
 | Dropouts in the sound, CPU side | 17-18 in 41 s | 1-4 in 26 s |
+
+What is left: short pauses (about 100 ms) when the game first uses code the core has not translated yet, for example a
+new move. Two of them were heard as gaps in the runs above.
 
 The picture is unchanged: 693 consecutive frames of the fight and 4,409 of the arcade version are identical, bit for
 bit, before and after. Not measured on a GPU, the Steam Deck or the cabinet.
