@@ -51,7 +51,10 @@ Zen1 asks several providers in turn for each picture, and one failure never ends
 | Games | 1st choice | then |
 |---|---|---|
 | Consoles | libretro-thumbnails on raw.githubusercontent.com, by official name | the same pictures from thumbnails.libretro.com; other regions/revisions of the same title |
-| Arcade | ArcadeItalia, by MAME set (marquee = logo) | libretro-thumbnails "MAME", by title |
+| Arcade | libretro-thumbnails "MAME", by a built-in list of its real file names (`tools/gen_arcade_art.py`: every arcade game Zen1 runs) | ArcadeItalia, by MAME set (marquee = logo); libretro-thumbnails by title |
+
+Why the list: names cannot be guessed. Pac-Man's cabinet logo is filed under "Pac-Man (Coleco, rev. 29)", so asking for
+"Pac-Man" or "Pac-Man (Midway)" always answered "not found". When the list changes, pictures that were not found are looked for again.
 
 - libretro-thumbnails stores duplicate regional files as git symlinks, and the file server then returns the
   *name of the real file* as text. Zen1 follows that (up to 3 hops, same server only). Earlier versions took it for

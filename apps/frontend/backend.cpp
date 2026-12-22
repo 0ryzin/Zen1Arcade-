@@ -2,6 +2,7 @@
 #include "backend.hpp"
 
 #include "art_cache.hpp"
+#include "zen1/arcade_art.hpp"
 #include "zen1/artwork_id.hpp"
 
 #include <cstdio>
@@ -780,6 +781,18 @@ void Backend::runArtworkPictures() {
         {QStringLiteral("32x"), QStringLiteral("Sega_-_32X")},
         {QStringLiteral("ps2"), QStringLiteral("Sony_-_PlayStation_2")},
     };
+    // A newer built-in list of arcade pictures: what was "not found" before (Pac-Man's logo) is looked for now.
+    const auto* listed = ledger_.find("arcade-art-list", "version");
+    if (!listed || listed->detail != zen1::artwork::arcadeArtVersion()) {
+        for (const auto& v : games_) {
+            const QVariantMap g = v.toMap();
+            if (g.contains(QStringLiteral("console"))) continue;
+            const std::string set = g.value(QStringLiteral("set")).toString().toStdString();
+            for (const QString& kind : kinds)
+                if (!zen1::artwork::arcadeArtFile(set, kind.toStdString()).empty()) ledger_.clear(artKey(QString::fromStdString(set)).toStdString(), kind.toStdString());
+        }
+        ledger_.record("arcade-art-list", "version", zen1::artwork::Outcome::NotFound, "built-in", zen1::artwork::arcadeArtVersion(), now);
+    }
     for (const auto& v : games_) {
         const QVariantMap g = v.toMap();
         if (!g.contains(QStringLiteral("year")) && g.value(QStringLiteral("status")).toString() == QStringLiteral("unsupported"))

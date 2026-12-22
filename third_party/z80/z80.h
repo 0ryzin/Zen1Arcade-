@@ -8,6 +8,9 @@
 typedef struct z80 z80;
 struct z80 {
   uint8_t (*read_byte)(void*, uint16_t);
+  // Zen1 addition: instruction (M1) fetches, for CPUs that decrypt them differently from data
+  // (Capcom Kabuki). NULL: read_byte is used.
+  uint8_t (*read_opcode)(void*, uint16_t);
   void (*write_byte)(void*, uint16_t, uint8_t);
   uint8_t (*port_in)(z80*, uint8_t);
   void (*port_out)(z80*, uint8_t, uint8_t);

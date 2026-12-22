@@ -5,6 +5,7 @@
 #include "consoles.hpp"
 
 #include "zen1/collections.hpp"
+#include "zen1/emu/arcade_index.hpp"
 #include "zen1/emu/games.hpp"
 #include "zen1/emu/known_games.hpp"
 #include "zen1/emu/ps2.hpp"
@@ -266,6 +267,10 @@ std::string scanJson(const fs::path& gamesDir) {
             if (k && k->players == 0) continue;  // a BIOS file, not a game
             // A BIOS archive under another name ("Neo Geo.zip"): recognised by its contents, never a game tile.
             if (!sevenZip && !k && !emu::biosSetInZip(p).empty()) continue;
+            // Any other arcade game: named, with the board it needs, from its set name or its contents.
+            std::optional<emu::ArcadeSet> arcade;
+            if (!k && !sevenZip) arcade = emu::identifyArcadeZip(p);
+            if (!k && !arcade) arcade = emu::findArcadeSet(set);
             begin();
             o << "\"set\":" << json(set) << ",\"supported\":false,\"status\":"
               << json("unsupported") << ",\"zip\":" << json(p.string())
@@ -276,12 +281,18 @@ std::string scanJson(const fs::path& gamesDir) {
                   << ",\"players\":" << k->players << ",\"joystick\":" << json(k->joystick)
                   << ",\"buttons\":" << k->buttons << ",\"bios\":" << json(k->bios)
                   << ",\"reason\":" << json("Zen1 does not emulate this yet: " + k->missing);
+            } else if (arcade) {
+                o << ",\"title\":" << json(arcade->title) << ",\"year\":" << json(arcade->year)
+                  << ",\"manufacturer\":" << json(arcade->manufacturer)
+                  << ",\"system\":" << json(emu::arcadeHardwareName(*arcade)) << ",\"reason\":"
+                  << json(sevenZip ? "7z archives are not read yet; use the .zip ROM set. " + emu::arcadeReason(*arcade)
+                                   : emu::arcadeReason(*arcade));
             } else {
                 o << ",\"title\":" << json(p.stem().string()) << ",\"reason\":"
                   << json(sevenZip ? "7z archives are not read yet; use the .zip ROM set"
                                    : "Not a game Zen1 recognises, or its hardware is not implemented yet");
             }
-            add(p.string(), k != nullptr, set);
+            add(p.string(), k != nullptr || arcade.has_value(), set);
         }
     }
 

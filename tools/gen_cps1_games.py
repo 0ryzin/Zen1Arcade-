@@ -37,9 +37,20 @@ GAMES = {
     "knights":  ("", "8-way", ["Attack", "Jump"]),
     "varth":    ("", "8-way", ["Shot", "Bomb"]),
     "megaman":  ("", "8-way", ["Attack", "Jump", "Special"]),
+    # QSound boards (Kabuki sound CPU)
+    "wof":      ("", "8-way", ["Attack", "Jump"]),
+    "dino":     ("", "8-way", ["Attack", "Jump"]),
+    "punisher": ("", "8-way", ["Attack", "Jump"]),
+    "slammast": ("", "8-way", ["Attack", "Jump", "Grab"]),
+    "mbombrd":  ("", "8-way", ["Attack", "Jump", "Grab"]),
+}
+# init function -> Kabuki key (MAME kabuki.cpp: swap_key1, swap_key2, addr_key, xor_key)
+KABUKI = {
+    "init_wof": "0x01234567, 0x54163072, 0x5151, 0x51", "init_dino": "0x76543210, 0x24601357, 0x4343, 0x43",
+    "init_punisher": "0x67452103, 0x75316024, 0x2222, 0x22", "init_slammast": "0x54321076, 0x65432107, 0x3131, 0x19",
 }
 
-SKIP_REGIONS = {"aboardplds", "bboardplds", "cboardplds", "dboardplds", "stars", "user1"}
+SKIP_REGIONS = {"audiorom_raw", "aboardplds", "bboardplds", "cboardplds", "dboardplds", "stars", "user1"}
 LOADS = {
     "ROM_LOAD": "Plain", "ROM_LOAD16_WORD": "Plain", "ROM_LOAD16_BYTE": "Byte16",
     "ROM_LOAD16_WORD_SWAP": "WordSwap16", "ROM_LOAD64_WORD": "Word64", "ROM_LOAD64_BYTE": "Byte64",
@@ -230,11 +241,12 @@ def main(capcom):
                 entries.append((clone, game, joystick, names, True))
     for game, parent, joystick, names, is_clone in entries:
         year, _, mparent, machine, inputs, init, rot, maker, title = all_games[game]
-        if is_clone and (machine not in ("cps1_10MHz", "cps1_12MHz") or init != "empty_init" or game not in config):
+        qsound = machine == "qsound" and init in KABUKI and game in config
+        if not qsound and is_clone and (machine not in ("cps1_10MHz", "cps1_12MHz") or init != "empty_init" or game not in config):
             continue
-        assert machine in ("cps1_10MHz", "cps1_12MHz"), (game, machine)
-        assert init == "empty_init", (game, init)
-        clock = 12_000_000 if machine == "cps1_12MHz" else 10_000_000
+        assert qsound or machine in ("cps1_10MHz", "cps1_12MHz"), (game, machine)
+        assert qsound or init == "empty_init", (game, init)
+        clock = 12_000_000 if qsound or machine == "cps1_12MHz" else 10_000_000
         b, mp, extra = config[game]
         v = cpsb[b]
         sizes, table = mapper_sizes[mp]
@@ -278,7 +290,7 @@ def main(capcom):
         print("    GameDef g;")
         names_cpp = ", ".join(f'"{n}"' for n in names)
         print(f'    g.info.set = "{game}"; g.info.parent = "{parent}"; g.info.title = "{clean_title}";')
-        print(f'    g.info.year = "{year}"; g.info.manufacturer = "{maker}"; g.info.system = "Capcom CPS-1";')
+        print(f'    g.info.year = "{year}"; g.info.manufacturer = "{maker}"; g.info.system = "{"Capcom CPS-1 (QSound)" if qsound else "Capcom CPS-1"}";')
         print(f'    g.info.players = {players}; g.info.buttons = {len(names)}; g.info.rotation = {rot[3:]};')
         print(f'    g.info.joystick = "{joystick}";')
         print(f"    g.info.buttonNames = {{{names_cpp}}};")
@@ -293,6 +305,10 @@ def main(capcom):
         print(f"    g.board.in2Addr = {in2};")
         print(f"    g.dips = {{{hex(dip(ports, 'DSWA'))}, {hex(dip(ports, 'DSWB'))}, {hex(dip(ports, 'DSWC'))}}};")
         print(f"    g.gfxRegionSize = {hex(regions.get('gfx', 0))};")
+        if qsound:
+            print(f"    g.qsound = true; g.kabuki = {{{KABUKI[init]}}}; g.qsoundRegionSize = {hex(regions['qsound'])};")
+            if "audiorom_raw" in regions:
+                print("    g.rawAudioRom = true;")
         print("    g.roms = {")
         for r in roms:
             print(f"        {r},")

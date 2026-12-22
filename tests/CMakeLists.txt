@@ -8,10 +8,10 @@ add_executable(zen1_tests
     test_edid.cpp
     test_cps1.cpp
     test_pacman.cpp
-    test_galaxian.cpp
+    test_galaxian.cpp test_konami.cpp
     test_neogeo.cpp
     test_gesture.cpp
-    test_cps2.cpp
+    test_cps2.cpp test_cps1_qsound.cpp
     test_c1942.cpp
     test_consoles.cpp
     test_menu_nav.cpp

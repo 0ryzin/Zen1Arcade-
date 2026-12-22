@@ -60,3 +60,21 @@ TEST("Galaxian family is in the game list (2-way, vertical, one button)") {
     CHECK_EQ(g->buttons, 1);
     CHECK_EQ(emu::findGame("superg")->parent, std::string("galaxian"));
 }
+
+#include "zen1/emu/arcade_index.hpp"
+
+TEST("Arcade index: any arcade game is named, with the board and chips it needs") {
+    const auto s = emu::findArcadeSet("ssriders");
+    CHECK(s.has_value());
+    CHECK_EQ(s->manufacturer, std::string("Konami"));
+    CHECK_EQ(s->driver, std::string("konami/tmnt2"));
+    CHECK(!emu::arcadeBoardInZen1(*s));
+    CHECK(emu::arcadeReason(*s).find("Already in Zen1: M68000") != std::string::npos);
+    CHECK_EQ(emu::findArcadeSet("outrun")->year, std::string("1986"));
+    CHECK(emu::arcadeBoardInZen1(*emu::findArcadeSet("sf2")));
+    CHECK(!emu::findArcadeSet("not-a-game"));
+    // Every arcade game Zen1 runs is in it too (its names are MAME's).
+    int unknown = 0;
+    for (const auto& g : emu::supportedGames()) unknown += !emu::findArcadeSet(g.set);
+    CHECK(unknown < 5);
+}

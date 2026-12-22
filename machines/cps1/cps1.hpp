@@ -13,6 +13,7 @@
 // MAME's cps2.cpp (BSD-3-Clause, Paul Leaman, Andreas Naive, Nicola Salmoria).
 #pragma once
 
+#include "kabuki.hpp"
 #include "oki6295.hpp"
 #include "qsound.hpp"
 #include "zen1/emu/games.hpp"
@@ -61,18 +62,23 @@ struct GameDef {
     bool cps2 = false;                                    // Capcom CPS-2 board
     bool cps2Dead = false;                                // "dead" board map (object registers at FFFFF0)
     std::uint32_t qsoundRegionSize = 0;
+    bool qsound = false;                                  // CPS-1 with the QSound board (Kabuki Z80, EEPROM)
+    KabukiKey kabuki;
+    bool rawAudioRom = false;                             // the 68000 checks the sound ROM (Slam Masters)
 };
 
-// 93C46 serial EEPROM in 16-bit mode (CPS-2 settings and high scores).
+// 93C46 serial EEPROM: 64 words (CPS-2) or, in byte mode, 128 bytes (CPS-1 QSound boards).
 class Eeprom93c46 {
 public:
     void write(bool cs, bool clk, bool di);
     bool dataOut() const { return out_; }
-    std::array<std::uint16_t, 64> data;
+    std::array<std::uint16_t, 128> data;  // byte mode: one byte in each
     Eeprom93c46() { data.fill(0xffff); }
+    void setByteMode(bool on) { byteMode_ = on; }
 
 private:
     bool cs_ = false, clk_ = false, out_ = true, writeEnable_ = false;
+    bool byteMode_ = false;
     int bits_ = 0;
     std::uint32_t shift_ = 0;
     int readWord_ = -1, readBit_ = 0;
@@ -140,6 +146,9 @@ private:
     void drawCps2Sprites(int y0, int y1, const std::array<std::uint32_t, 8>& primasks);
     void renderCps2Lines(int y0, int y1);
     void runFrameCps2();
+    std::uint16_t readQsoundBoard(std::uint32_t addr);
+    bool writeQsoundBoard(std::uint32_t addr, std::uint16_t data, std::uint16_t mask);
+    void runQsoundLine();  // one raster line of the QSound CPU and chip
     std::uint16_t read16Cps2(std::uint32_t addr);
     void write16Cps2(std::uint32_t addr, std::uint16_t data, std::uint16_t mask);
     std::uint8_t z80ReadCps2(std::uint16_t addr);
@@ -186,6 +195,9 @@ private:
 
     // CPS-2
     bool cps2_ = false;
+    bool qsoundBoard_ = false;                 // CPS-1 with QSound
+    std::vector<std::uint8_t> z80Opcodes_;     // Kabuki: instruction view of the sound ROM
+    std::vector<std::uint8_t> audioRomRaw_;
     std::vector<std::uint16_t> decrypted_;     // opcode view of the program ROM
     std::array<std::uint16_t, 8> output_{};    // object output registers (400000)
     std::array<std::vector<std::uint16_t>, 2> objram_{std::vector<std::uint16_t>(0x1000), std::vector<std::uint16_t>(0x1000)};

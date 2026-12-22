@@ -172,4 +172,36 @@ Faster in all four pairs, by 1-17%, but the same setting also varied by up to 15
 machine: a modest gain here. On a real GPU, where the wait is a real stall, the gain should be larger;
 not measured.
 
-`ZEN1_PLAY_SPU_BLOCKS=N` overrides the sound block count for measurements.
+## December 2026: what was still wrong, and what changed
+
+Measured with the user's PS2 disc (a saved state in the middle of a fight, Vegeta against Goku) on 2 CPU cores
+without a GPU. "CPU side" means OpenGL drawing was switched off, which stands in for a GPU that keeps up.
+
+1. **The 60 Hz mode ran at 50 Hz.** The European disc asks "PAL 50 or PAL 60?" first. Zen1 took the rate from the
+   disc and never looked again, so in PAL 60 the game ran at 83% speed and made 15% less sound than the sound card
+   played: a gap several times a second, for ever. The rate now comes from the emulated video chip and the engine
+   follows it at once. In a paced run the sound card was dry in 851 of 1939 frames before, 10 of 1856 after.
+2. **Every draw stalled the graphics driver.** Play! sent the shader parameters and vertices with three
+   `glBufferData` calls per draw, about 3,100 a frame: 68 of the 109 ms a frame took. They are now streamed through one
+   ring buffer.
+3. **Texture uploads were copied pixel by pixel** (38% of the graphics thread's CPU time): 16x16 blocks at a time now.
+4. **Each translated block of game code had its own 4 KB page**, so all of them competed for the same instruction
+   cache lines. They are packed together: 15-20% less CPU time for the emulated CPUs.
+5. **No frame in hand.** The core only started a frame when the last one had been shown. It now works one frame
+   ahead, and each picture is shown with its own sound.
+6. **The gap counter was blind.** "0 underruns" in earlier notes meant nothing: SDL always keeps a few samples
+   back, so the test for an empty queue never fired. It is fixed, and after a gap the 45 ms cushion is put back at
+   once instead of crackling on an empty queue.
+7. Play!'s own list of fixes per game (`GameConfig.xml`) was not in Zen1. It is built in now. Super Dragon Ball Z is
+   not in the list; other PS2 games are.
+
+| Same fight | Before | After |
+|---|---|---|
+| Software OpenGL, real time asked for (of 50 frames a second) | 10.5 | 23.0 |
+| Graphics thread, CPU side, per frame | 12.8 ms | 7 ms |
+| Dropouts in the sound, CPU side | 17-18 in 41 s | 1-4 in 26 s |
+
+The picture is unchanged: 693 consecutive frames of the fight and 4,409 of the arcade version are identical, bit for
+bit, before and after. Not measured on a GPU, the Steam Deck or the cabinet.
+
+`ZEN1_PLAY_AHEAD=N` (0-6) changes how far ahead the core works, for measurements. `ZEN1_PLAY_SPU_BLOCKS=N` overrides the sound block count for measurements.

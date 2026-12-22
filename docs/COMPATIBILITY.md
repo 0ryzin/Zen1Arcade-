@@ -14,9 +14,13 @@ that revision, and files shared with a parent set are found in any zip in
 | Hardware | Games | Tested on real ROMs |
 |---|---|---|
 | Capcom CPS-1 | 136 | 0 |
+| Capcom CPS-1 (QSound) | 18 | 0 |
 | Capcom CPS-2 | 291 | 1 |
 | Namco Pac-Man | 3 | 0 |
 | Namco Galaxian | 5 | 0 |
+| Konami Frogger | 5 | 0 |
+| Konami Scramble | 14 | 0 |
+| Konami Super Cobra | 5 | 0 |
 | SNK Neo Geo MVS | 126 | 5 |
 | Capcom 1942 | 4 | 0 |
 | Nintendo Donkey Kong | 1 | 1 |
@@ -165,6 +169,31 @@ Known issues for all games on this hardware: Clone revisions (regional versions 
 | Willow (USA Old Ver.) (1989) | willowuo | ZIP ROM set (needs willow.zip) | 2 | 8-way | Attack, Jump | Yes | No |  |
 | Willow (USA) (1989) | willowu | ZIP ROM set (needs willow.zip) | 2 | 8-way | Attack, Jump | Yes | No |  |
 | Wonder 3 (Japan 910520) (1991) | wonder3 | ZIP ROM set (needs 3wonders.zip) | 2 | 8-way | Attack, Jump | Yes | No |  |
+
+## Capcom CPS-1 (QSound)
+
+Known issues for all games on this hardware: New in December 2026 and NOT yet tried with a real ROM set: tested with hand-written programs, and the sound CPU's decryption compared with MAME's. Expect possible faults. Players 1 and 2 only.
+
+| Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
+|---|---|---|---|---|---|---|---|---|
+| Cadillacs and Dinosaurs (1993) | dino | ZIP ROM set | 3 | 8-way | Attack, Jump | Yes | No |  |
+| Cadillacs and Dinosaurs (Asia TW 930223) (1993) | dinoa | ZIP ROM set (needs dino.zip) | 3 | 8-way | Attack, Jump | Yes | No |  |
+| Cadillacs and Dinosaurs (USA 930201) (1993) | dinou | ZIP ROM set (needs dino.zip) | 3 | 8-way | Attack, Jump | Yes | No |  |
+| Cadillacs: Kyouryuu Shin Seiki (Japan 930201) (1993) | dinoj | ZIP ROM set (needs dino.zip) | 3 | 8-way | Attack, Jump | Yes | No |  |
+| Muscle Bomber Duo: Heat Up Warriors (Japan 931206) (1993) | mbombrdj | ZIP ROM set (needs mbombrd.zip) | 4 | 8-way | Attack, Jump, Grab | Yes | No |  |
+| Muscle Bomber Duo: Ultimate Team Battle (1993) | mbombrd | ZIP ROM set | 4 | 8-way | Attack, Jump, Grab | Yes | No |  |
+| Muscle Bomber: The Body Explosion (Japan 930713) (1993) | mbomberj | ZIP ROM set (needs slammast.zip) | 4 | 8-way | Attack, Jump, Grab | Yes | No |  |
+| Sangokushi II (Asia 921005) (1992) | wofa | ZIP ROM set (needs wof.zip) | 3 | 8-way | Attack, Jump | Yes | No |  |
+| Saturday Night Slam Masters (1993) | slammast | ZIP ROM set | 4 | 8-way | Attack, Jump, Grab | Yes | No |  |
+| Saturday Night Slam Masters (USA 930713) (1993) | slammastu | ZIP ROM set (needs slammast.zip) | 4 | 8-way | Attack, Jump, Grab | Yes | No |  |
+| Tenchi wo Kurau II: Sekiheki no Tatakai (Japan 921031) (1992) | wofj | ZIP ROM set (needs wof.zip) | 3 | 8-way | Attack, Jump | Yes | No |  |
+| The Punisher (1993) | punisher | ZIP ROM set | 2 | 8-way | Attack, Jump | Yes | No |  |
+| The Punisher (Hispanic 930422) (1993) | punisherh | ZIP ROM set (needs punisher.zip) | 2 | 8-way | Attack, Jump | Yes | No |  |
+| The Punisher (Japan 930422) (1993) | punisherj | ZIP ROM set (needs punisher.zip) | 2 | 8-way | Attack, Jump | Yes | No |  |
+| The Punisher (USA 930422) (1993) | punisheru | ZIP ROM set (needs punisher.zip) | 2 | 8-way | Attack, Jump | Yes | No |  |
+| Warriors of Fate (1992) | wof | ZIP ROM set | 3 | 8-way | Attack, Jump | Yes | No |  |
+| Warriors of Fate (USA 921031) (1992) | wofu | ZIP ROM set (needs wof.zip) | 3 | 8-way | Attack, Jump | Yes | No |  |
+| Warriors of Fate (World 921002) (1992) | wofr1 | ZIP ROM set (needs wof.zip) | 3 | 8-way | Attack, Jump | Yes | No |  |
 
 ## Capcom CPS-2
 
@@ -484,6 +513,51 @@ Known issues for all games on this hardware: Sound is Zen1's own approximation o
 | Galaxian (Taito) (1979) | galaxiant | ZIP ROM set (needs galaxian.zip) | 2 | 2-way | Fire | Yes | No |  |
 | Super Galaxians (1979) | superg | ZIP ROM set (needs galaxian.zip) | 2 | 2-way | Fire | Yes | No |  |
 
+## Konami Frogger
+
+Known issues for all games on this hardware: New in December 2026 and NOT yet tried with a real ROM set: tested with hand-written programs for both CPUs. Expect possible faults. The sound filters are not reproduced (a brighter tone than the cabinet's).
+
+| Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
+|---|---|---|---|---|---|---|---|---|
+| Frogger (1981) | frogger | ZIP ROM set | 2 | 4-way | 0 | Yes | No |  |
+| Frogger (Sega, set 1) (1981) | froggers1 | ZIP ROM set (needs frogger.zip) | 2 | 4-way | 0 | Yes | No |  |
+| Frogger (Sega, set 2) (1981) | froggers2 | ZIP ROM set (needs frogger.zip) | 2 | 4-way | 0 | Yes | No |  |
+| Frogger (Sega, set 3) (1981) | froggers3 | ZIP ROM set (needs frogger.zip) | 2 | 4-way | 0 | Yes | No |  |
+| Frogger - New Serie 92 (bootleg) (1981) | froggereb | ZIP ROM set (needs frogger.zip) | 2 | 4-way | 0 | Yes | No |  |
+
+## Konami Scramble
+
+Known issues for all games on this hardware: New in December 2026 and NOT yet tried with a real ROM set: tested with hand-written programs for both CPUs. Expect possible faults. The sound filters are not reproduced (a brighter tone than the cabinet's).
+
+| Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
+|---|---|---|---|---|---|---|---|---|
+| Bomber (bootleg of Scramble) (1981) | bomber | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Impacto (Billport S.A., Spanish bootleg of Scramble) (1981) | scrambp | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Kamikaze (Euromatic S.A., Spanish bootleg of Scramble) (1981) | kamikazesp | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Offensive (Spanish bootleg of Scramble) (1981) | offensiv | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Scramble (1981) | scramble | ZIP ROM set | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Scramble (bootleg?) (1981) | scramblebb | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Scramble (Centromatic S.A., Spanish bootleg) (1981) | scramce | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Scramble (Karateco, French bootleg) (1981) | scramblebf | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Scramble (Petaco S.A., Spanish bootleg) (1981) | scrampt | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Scramble (Recreativos Franco, Spanish bootleg) (1981) | scramrf | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Scramble (Stern Electronics, set 1) (1981) | scrambles | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Scramble (Stern Electronics, set 2) (1981) | scrambles2 | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Space Mission (SegaSA / Sonic, Spanish bootleg of Scramble) (1981) | spcmission | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Space Trek (Video Game S.A., Spanish bootleg of Scramble) (1981) | spctrek | ZIP ROM set (needs scramble.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+
+## Konami Super Cobra
+
+Known issues for all games on this hardware: New in December 2026 and NOT yet tried with a real ROM set: tested with hand-written programs for both CPUs. Expect possible faults. The sound filters are not reproduced (a brighter tone than the cabinet's).
+
+| Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
+|---|---|---|---|---|---|---|---|---|
+| Super Cobra (1981) | scobra | ZIP ROM set | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Super Cobra (bootleg, set 1) (1981) | scobrab | ZIP ROM set (needs scobra.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Super Cobra (Sega) (1981) | scobrase | ZIP ROM set (needs scobra.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Super Cobra (Stern Electronics) (1981) | scobras | ZIP ROM set (needs scobra.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+| Super Heli (bootleg of Super Cobra) (1981) | suprheli | ZIP ROM set (needs scobra.zip) | 2 | 8-way | Laser, Bomb | Yes | No |  |
+
 ## SNK Neo Geo MVS
 
 Known issues for all games on this hardware: Needs neogeo.zip (any MVS BIOS listed in docs/HARDWARE_RESEARCH.md). Calendar chip simplified; no memory card. YM2610 runs at low fidelity (native ~55.6 kHz) for speed.
@@ -646,7 +720,7 @@ Known issues for all games on this hardware: Experimental. Sound is a time-domai
 
 | Title | Set | ROM format | Players | Joystick | Buttons | Supported | Tested | Known issues |
 |---|---|---|---|---|---|---|---|---|
-| Metal Slug 6 (2006) | mslug6 | ZIP ROM set (needs awbios.zip) | 2 | 8-way | Shoot, Jump, Grenade, Switch weapon | Yes | Partly: scripted headless run | Experimental. The real Atomiswave set (every file CRC-checked against MAME) with awbios.zip, on Flycast's core inside Zen1's engine (builds with ZEN1_WITH_ATOMISWAVE): SEGA and ADX logos, Mode Select, Soldier Select, Mission 1 with enemies and a tank, continue and game over, with sound, in a 12000-frame run and engine runs with 0 audio underruns. Software rendering on 2 CPU cores: up to 40% of gameplay frames late (the Steam Deck's GPU should do better, untested). Menu text is Japanese (BIOS region). Not played by a person; not tried on the Steam Deck or the cabinet. See docs/ATOMISWAVE.md. |
+| Metal Slug 6 (2006) | mslug6 | ZIP ROM set (needs awbios.zip) | 2 | 8-way | Shoot, Jump, Grenade, Switch weapon | Yes | Partly: scripted headless run | Experimental. The real Atomiswave set (every file CRC-checked against MAME) with awbios.zip, on Flycast's core inside Zen1's engine (builds with ZEN1_WITH_ATOMISWAVE): SEGA and ADX logos, Mode Select, Soldier Select, Mission 1 with enemies and a tank, continue and game over, with sound, in a 12000-frame run and engine runs (sound gaps were not measured properly then: the counter could not see them). Software rendering on 2 CPU cores: up to 40% of gameplay frames late (the Steam Deck's GPU should do better, untested). Menu text is Japanese (BIOS region). Not played by a person; not tried on the Steam Deck or the cabinet. See docs/ATOMISWAVE.md. |
 
 ## Home consoles and handhelds
 
@@ -677,7 +751,7 @@ person on Zen1's consoles yet, and nothing has been tried on the Steam Deck or t
 | PC Engine CD / TurboGrafx-CD | .cue, .chd in a folder named PC Engine / PCE / TurboGrafx / TG16 | ares | Not verified (needs a System Card, which is not available to the tests) | Not verified | Not verified | Not verified | Needs the user's System Card (syscard3.pce) in BIOS/PC Engine CD. CD audio and ADPCM are emulated by ares; backup RAM is saved. |
 | Atari 2600 | .a26, .zip | ares | Yes: Zen1's own test cartridge (the TIA palette as colour bars) | Yes: its steady tone | Yes: the bars change while Fire is held | Not verified | Joystick, Fire (any of the first two buttons in a row), Select on the third; the player button is the console's Reset switch. Save states (F5/F9). |
 | Atari 7800 | .a78, .zip | ProSystem | Yes: a 7800basic sample (text); the homebrew Spacewar 7800 shows its own message that it needs the AstroCart maths unit | Not verified | Not verified | Not verified | BIOS optional (BIOS/Atari 7800/7800 BIOS (U).rom shows the Atari logo). POKEY and BupChip sound are mixed in for the cartridges that carry them. Save states (F5/F9). |
-| Sony PlayStation 2 | .iso (checked: SYSTEM.CNF with BOOT2) | Play! (the System 256 core; Linux builds) | Yes: Super Dragon Ball Z (Europe, SLES-54161): boot logos, menus, 3D intro movie and battles (Mesa software GL) | Yes: same game, in-game music and effects; 50 Hz PAL timing (one emulated frame per Zen1 frame) | Yes: same game, menus, character select and battles driven by the cabinet stick and buttons (scripted) | Partly: Super Dragon Ball Z reaches and plays battles in scripted runs; not yet played by a person, not on the Steam Deck | Play!'s built-in BIOS: no BIOS file needed. Memory cards in Saves/PS2/MemoryCards. Save states (F5/F9). Stick = D-pad and left analogue stick. Per-game button layouts and two-button combinations (docs/PS2.md). Only Super Dragon Ball Z has been tried; other discs may not boot or play. |
+| Sony PlayStation 2 | .iso (checked: SYSTEM.CNF with BOOT2) | Play! (the System 256 core; Linux builds) | Yes: Super Dragon Ball Z (Europe, SLES-54161): boot logos, menus, 3D intro movie and battles (Mesa software GL) | Yes: same game, in-game music and effects, in its 50 Hz and 60 Hz modes | Yes: same game, menus, character select and battles driven by the cabinet stick and buttons (scripted) | Partly: Super Dragon Ball Z reaches and plays battles in scripted runs; not yet played by a person, not on the Steam Deck | Play!'s built-in BIOS: no BIOS file needed. Memory cards in Saves/PS2/MemoryCards. Save states (F5/F9). Stick = D-pad and left analogue stick. Per-game button layouts and two-button combinations (docs/PS2.md). Only Super Dragon Ball Z has been tried; other discs may not boot or play. |
 
 Panel layouts (top row LP MP HP / bottom row LK MK HK; the player button is Start):
 

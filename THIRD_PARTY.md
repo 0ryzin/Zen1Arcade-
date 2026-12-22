@@ -61,3 +61,17 @@ Evaluated for consoles and not used because their licences do not fit
 GPL-3.0: Genesis Plus GX and Snes9x (non-commercial terms), PicoDrive
 (MAME-style non-commercial licence). Musashi was evaluated and not
 used (its SoftFloat part has licence terms that do not fit GPL-3.0).
+
+## Added in December 2026
+
+No new libraries. Adapted from or generated with MAME (each file BSD-3-Clause, see `machines/cps1/LICENSE-MAME-BSD-3-Clause.txt`
+for the licence text):
+
+- `machines/cps1/kabuki.cpp`: Capcom Kabuki decryption, from `kabuki.cpp` (Nicola Salmoria); the CPS-1 QSound memory map, from
+  `cps1.cpp` (Paul Leaman).
+- `machines/galaxian/galaxian_konami.cpp` and its game list: Konami's Frogger, Scramble and Super Cobra boards, from the galaxian
+  driver (Aaron Giles, Couriersud, Stephane Humbert, Robbbert).
+- `libs/emu/src/arcade_index_data.inc`: names, years, makers and board of every arcade set, listed from MAME's drivers.
+- `libs/common/src/arcade_art_data.inc`: file names in the libretro-thumbnails "MAME" collection. The pictures are not included.
+
+Play! (BSD-2-Clause) is patched more than before (`tools/sys256/play-zen1.patch`), and its `GameConfig.xml` is compiled in.

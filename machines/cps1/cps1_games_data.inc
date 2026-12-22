@@ -5855,3 +5855,794 @@
     };
     d.push_back(std::move(g));
 }
+
+{   // Warriors of Fate (World 921031)
+    GameDef g;
+    g.info.set = "wof"; g.info.parent = ""; g.info.title = "Warriors of Fate";
+    g.info.year = "1992"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = -1; g.board.cpsbValue = -1;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x22; g.board.priority = {0x24, 0x26, 0x28, 0x2a}; g.board.paletteControl = 0x2c;
+    g.board.layerEnable = {0x10, 0x8, 0x4, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x01234567, 0x54163072, 0x5151, 0x51}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "tk2e_23c.8f", 0x0d708505, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "tk2e_22c.7f", 0x608c17e3, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "tk2-1m.3a", 0x0d9cb9bf, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-3m.5a", 0x45227027, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-2m.4a", 0xc5ca2460, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-4m.6a", 0xe349551c, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-5m.7a", 0x291f0f0b, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-7m.9a", 0x3edeb949, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-6m.8a", 0x1abd14d6, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-8m.10a", 0xb27948e3, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "tk2_qa.5k", 0xc9183a0d, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "tk2-q1.1k", 0x611268cf, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q2.2k", 0x20f55ca9, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q3.3k", 0xbfcf6f52, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q4.4k", 0x36642e88, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Warriors of Fate (World 921002)
+    GameDef g;
+    g.info.set = "wofr1"; g.info.parent = "wof"; g.info.title = "Warriors of Fate (World 921002)";
+    g.info.year = "1992"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 50; g.board.cpsbValue = -1;
+    g.board.multFactor1 = 0; g.board.multFactor2 = 2; g.board.multLo = 4; g.board.multHi = 6;
+    g.board.layerControl = 0x26; g.board.priority = {0x28, 0x2a, 0x2c, 0x2e}; g.board.paletteControl = 0x30;
+    g.board.layerEnable = {0x2, 0x4, 0x8, 0x30, 0x30};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x01234567, 0x54163072, 0x5151, 0x51}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "tk2e_23b.8f", 0x11fb2ed1, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "tk2e_22b.7f", 0x479b3f24, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "tk2-1m.3a", 0x0d9cb9bf, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-3m.5a", 0x45227027, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-2m.4a", 0xc5ca2460, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-4m.6a", 0xe349551c, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-5m.7a", 0x291f0f0b, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-7m.9a", 0x3edeb949, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-6m.8a", 0x1abd14d6, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-8m.10a", 0xb27948e3, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "tk2_qa.5k", 0xc9183a0d, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "tk2-q1.1k", 0x611268cf, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q2.2k", 0x20f55ca9, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q3.3k", 0xbfcf6f52, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q4.4k", 0x36642e88, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Warriors of Fate (USA 921031)
+    GameDef g;
+    g.info.set = "wofu"; g.info.parent = "wof"; g.info.title = "Warriors of Fate (USA 921031)";
+    g.info.year = "1992"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = -1; g.board.cpsbValue = -1;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x22; g.board.priority = {0x24, 0x26, 0x28, 0x2a}; g.board.paletteControl = 0x2c;
+    g.board.layerEnable = {0x10, 0x8, 0x4, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x01234567, 0x54163072, 0x5151, 0x51}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "tk2u_23c.8f", 0x29b89c12, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "tk2u_22c.7f", 0xf5af4774, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "tk2-1m.3a", 0x0d9cb9bf, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-3m.5a", 0x45227027, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-2m.4a", 0xc5ca2460, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-4m.6a", 0xe349551c, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-5m.7a", 0x291f0f0b, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-7m.9a", 0x3edeb949, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-6m.8a", 0x1abd14d6, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-8m.10a", 0xb27948e3, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "tk2_qa.5k", 0xc9183a0d, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "tk2-q1.1k", 0x611268cf, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q2.2k", 0x20f55ca9, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q3.3k", 0xbfcf6f52, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q4.4k", 0x36642e88, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Sangokushi II (Asia 921005)
+    GameDef g;
+    g.info.set = "wofa"; g.info.parent = "wof"; g.info.title = "Sangokushi II (Asia 921005)";
+    g.info.year = "1992"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 50; g.board.cpsbValue = -1;
+    g.board.multFactor1 = 0; g.board.multFactor2 = 2; g.board.multLo = 4; g.board.multHi = 6;
+    g.board.layerControl = 0x26; g.board.priority = {0x28, 0x2a, 0x2c, 0x2e}; g.board.paletteControl = 0x30;
+    g.board.layerEnable = {0x2, 0x4, 0x8, 0x30, 0x30};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x01234567, 0x54163072, 0x5151, 0x51}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "tk2a_23c.8f", 0x2e024628, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "tk2a_22c.7f", 0x900ad4cd, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "tk2-1m.3a", 0x0d9cb9bf, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-3m.5a", 0x45227027, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-2m.4a", 0xc5ca2460, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-4m.6a", 0xe349551c, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-5m.7a", 0x291f0f0b, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-7m.9a", 0x3edeb949, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-6m.8a", 0x1abd14d6, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2-8m.10a", 0xb27948e3, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "tk2_qa.5k", 0xc9183a0d, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "tk2-q1.1k", 0x611268cf, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q2.2k", 0x20f55ca9, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q3.3k", 0xbfcf6f52, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q4.4k", 0x36642e88, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Tenchi wo Kurau II: Sekiheki no Tatakai (Japan 921031)
+    GameDef g;
+    g.info.set = "wofj"; g.info.parent = "wof"; g.info.title = "Tenchi wo Kurau II: Sekiheki no Tatakai (Japan 921031)";
+    g.info.year = "1992"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = -1; g.board.cpsbValue = -1;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x22; g.board.priority = {0x24, 0x26, 0x28, 0x2a}; g.board.paletteControl = 0x2c;
+    g.board.layerEnable = {0x10, 0x8, 0x4, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x01234567, 0x54163072, 0x5151, 0x51}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "tk2j_23c.8f", 0x9b215a68, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "tk2j_22c.7f", 0xb74b09ac, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "tk2_01.3a", 0x0d9cb9bf, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2_02.4a", 0x45227027, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2_03.5a", 0xc5ca2460, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2_04.6a", 0xe349551c, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2_05.7a", 0xe4a44d53, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2_06.8a", 0x58066ba8, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2_07.9a", 0xd706568e, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "tk2_08.10a", 0xd4a19a02, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "tk2_qa.5k", 0xc9183a0d, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "tk2-q1.1k", 0x611268cf, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q2.2k", 0x20f55ca9, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q3.3k", 0xbfcf6f52, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "tk2-q4.4k", 0x36642e88, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Cadillacs and Dinosaurs (World 930201)
+    GameDef g;
+    g.info.set = "dino"; g.info.parent = ""; g.info.title = "Cadillacs and Dinosaurs";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = -1; g.board.cpsbValue = -1;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0xa; g.board.priority = {0xc, 0xe, 0x0, 0x2}; g.board.paletteControl = 0x4;
+    g.board.layerEnable = {0x16, 0x16, 0x16, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x76543210, 0x24601357, 0x4343, 0x43}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "cde_23a.8f", 0x8f4e585e, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "cde_22a.7f", 0x9278aa12, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "cde_21a.6f", 0x66d23de2, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "cd-1m.3a", 0x8da4f917, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-3m.5a", 0x6c40f603, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-2m.4a", 0x09c8fc2d, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-4m.6a", 0x637ff38f, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-5m.7a", 0x470befee, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-7m.9a", 0x22bfb7a3, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-6m.8a", 0xe7599ac4, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-8m.10a", 0x211b4b15, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "cd_q.5k", 0x605fdb0b, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "cd-q1.1k", 0x60927775, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q2.2k", 0x770f4c47, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q3.3k", 0x2f273ffc, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q4.4k", 0x2c67821d, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Cadillacs and Dinosaurs (USA 930201)
+    GameDef g;
+    g.info.set = "dinou"; g.info.parent = "dino"; g.info.title = "Cadillacs and Dinosaurs (USA 930201)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = -1; g.board.cpsbValue = -1;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0xa; g.board.priority = {0xc, 0xe, 0x0, 0x2}; g.board.paletteControl = 0x4;
+    g.board.layerEnable = {0x16, 0x16, 0x16, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x76543210, 0x24601357, 0x4343, 0x43}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "cdu_23a.8f", 0x7c2543cd, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "cdu_22a.7f", 0xd19f981e, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "cdu_21a.6f", 0x66d23de2, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "cd-1m.3a", 0x8da4f917, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-3m.5a", 0x6c40f603, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-2m.4a", 0x09c8fc2d, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-4m.6a", 0x637ff38f, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-5m.7a", 0x470befee, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-7m.9a", 0x22bfb7a3, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-6m.8a", 0xe7599ac4, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-8m.10a", 0x211b4b15, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "cd_q.5k", 0x605fdb0b, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "cd-q1.1k", 0x60927775, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q2.2k", 0x770f4c47, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q3.3k", 0x2f273ffc, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q4.4k", 0x2c67821d, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Cadillacs and Dinosaurs (Asia TW 930223)
+    GameDef g;
+    g.info.set = "dinoa"; g.info.parent = "dino"; g.info.title = "Cadillacs and Dinosaurs (Asia TW 930223)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = -1; g.board.cpsbValue = -1;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0xa; g.board.priority = {0xc, 0xe, 0x0, 0x2}; g.board.paletteControl = 0x4;
+    g.board.layerEnable = {0x16, 0x16, 0x16, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x76543210, 0x24601357, 0x4343, 0x43}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "cdt_23.8f", 0xf477f7a0, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "cdt_22.7f", 0x1e534ca5, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "cdt_21.6f", 0x74b04329, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "cd-1m.3a", 0x8da4f917, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-3m.5a", 0x6c40f603, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-2m.4a", 0x09c8fc2d, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-4m.6a", 0x637ff38f, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-5m.7a", 0x470befee, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-7m.9a", 0x22bfb7a3, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-6m.8a", 0xe7599ac4, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "cd-8m.10a", 0x211b4b15, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "cd_q.5k", 0x605fdb0b, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "cd-q1.1k", 0x60927775, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q2.2k", 0x770f4c47, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q3.3k", 0x2f273ffc, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q4.4k", 0x2c67821d, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Cadillacs: Kyouryuu Shin Seiki (Japan 930201)
+    GameDef g;
+    g.info.set = "dinoj"; g.info.parent = "dino"; g.info.title = "Cadillacs: Kyouryuu Shin Seiki (Japan 930201)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 3; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = -1; g.board.cpsbValue = -1;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0xa; g.board.priority = {0xc, 0xe, 0x0, 0x2}; g.board.paletteControl = 0x4;
+    g.board.layerEnable = {0x16, 0x16, 0x16, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x76543210, 0x24601357, 0x4343, 0x43}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "cdj_23a.8f", 0x5f3ece96, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "cdj_22a.7f", 0xa0d8de29, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "cdj_21a.6f", 0x66d23de2, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "cd_01.3a", 0x8da4f917, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "cd_02.4a", 0x6c40f603, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "cd_03.5a", 0x09c8fc2d, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "cd_04.6a", 0x637ff38f, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "cd_05.7a", 0x470befee, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "cd_06.8a", 0x22bfb7a3, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "cd_07.9a", 0xe7599ac4, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "cd_08.10a", 0x211b4b15, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "cd_q.5k", 0x605fdb0b, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "cd-q1.1k", 0x60927775, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q2.2k", 0x770f4c47, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q3.3k", 0x2f273ffc, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "cd-q4.4k", 0x2c67821d, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // The Punisher (World 930422)
+    GameDef g;
+    g.info.set = "punisher"; g.info.parent = ""; g.info.title = "The Punisher";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 2; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 14; g.board.cpsbValue = 3072;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x12; g.board.priority = {0x14, 0x16, 0x8, 0xa}; g.board.paletteControl = 0xc;
+    g.board.layerEnable = {0x4, 0x2, 0x20, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x67452103, 0x75316024, 0x2222, 0x22}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "pse_26.11e", 0x389a99d2, 0x000000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "pse_30.11f", 0x68fb06ac, 0x000001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "pse_27.12e", 0x3eb181c3, 0x040000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "pse_31.12f", 0x37108e7b, 0x040001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "pse_24.9e", 0x0f434414, 0x080000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "pse_28.9f", 0xb732345d, 0x080001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "pse_25.10e", 0xb77102e2, 0x0c0000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "pse_29.10f", 0xec037bce, 0x0c0001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "ps_21.6f", 0x8affa5a9, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "ps-1m.3a", 0x77b7ccab, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-3m.5a", 0x0122720b, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-2m.4a", 0x64fa58d4, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-4m.6a", 0x60da42c8, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-5m.7a", 0xc54ea839, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-7m.9a", 0x04c5acbd, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-6m.8a", 0xa544f4cc, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-8m.10a", 0x8f02f436, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "ps_q.5k", 0x49ff4446, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "ps-q1.1k", 0x31fd8726, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q2.2k", 0x980a9eef, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q3.3k", 0x0dd44491, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q4.4k", 0xbed42f03, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // The Punisher (USA 930422)
+    GameDef g;
+    g.info.set = "punisheru"; g.info.parent = "punisher"; g.info.title = "The Punisher (USA 930422)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 2; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 14; g.board.cpsbValue = 3072;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x12; g.board.priority = {0x14, 0x16, 0x8, 0xa}; g.board.paletteControl = 0xc;
+    g.board.layerEnable = {0x4, 0x2, 0x20, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x67452103, 0x75316024, 0x2222, 0x22}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "ps_21.6f", 0x8affa5a9, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "ps-1m.3a", 0x77b7ccab, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-3m.5a", 0x0122720b, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-2m.4a", 0x64fa58d4, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-4m.6a", 0x60da42c8, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-5m.7a", 0xc54ea839, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-7m.9a", 0x04c5acbd, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-6m.8a", 0xa544f4cc, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-8m.10a", 0x8f02f436, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "ps_q.5k", 0x49ff4446, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "ps-q1.1k", 0x31fd8726, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q2.2k", 0x980a9eef, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q3.3k", 0x0dd44491, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q4.4k", 0xbed42f03, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // The Punisher (Hispanic 930422)
+    GameDef g;
+    g.info.set = "punisherh"; g.info.parent = "punisher"; g.info.title = "The Punisher (Hispanic 930422)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 2; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 14; g.board.cpsbValue = 3072;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x12; g.board.priority = {0x14, 0x16, 0x8, 0xa}; g.board.paletteControl = 0xc;
+    g.board.layerEnable = {0x4, 0x2, 0x20, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x67452103, 0x75316024, 0x2222, 0x22}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "psh_26.11e", 0x6ad2bb83, 0x000000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "psh_30.11f", 0x058d3659, 0x000001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "psh_27.12e", 0x579f4fd3, 0x040000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "psh_31.12f", 0x2c9f70b5, 0x040001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "psh_24.9e", 0xfaa14841, 0x080000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "psh_28.9f", 0x5c5b1f20, 0x080001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "psh_25.10e", 0x724fdfda, 0x0c0000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "psh_29.10f", 0x779cf901, 0x0c0001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "ps_21.6f", 0x8affa5a9, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "ps-1m.3a", 0x77b7ccab, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-3m.5a", 0x0122720b, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-2m.4a", 0x64fa58d4, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-4m.6a", 0x60da42c8, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-5m.7a", 0xc54ea839, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-7m.9a", 0x04c5acbd, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-6m.8a", 0xa544f4cc, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "ps-8m.10a", 0x8f02f436, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "ps_q.5k", 0x49ff4446, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "ps-q1.1k", 0x31fd8726, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q2.2k", 0x980a9eef, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q3.3k", 0x0dd44491, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q4.4k", 0xbed42f03, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // The Punisher (Japan 930422)
+    GameDef g;
+    g.info.set = "punisherj"; g.info.parent = "punisher"; g.info.title = "The Punisher (Japan 930422)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 2; g.info.buttons = 2; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 14; g.board.cpsbValue = 3072;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x12; g.board.priority = {0x14, 0x16, 0x8, 0xa}; g.board.paletteControl = 0xc;
+    g.board.layerEnable = {0x4, 0x2, 0x20, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x0, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x400000;
+    g.qsound = true; g.kabuki = {0x67452103, 0x75316024, 0x2222, 0x22}; g.qsoundRegionSize = 0x200000;
+    g.roms = {
+        {"maincpu", "psj_23.8f", 0x6b2fda52, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "psj_22.7f", 0xe01036bc, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "psj_21.6f", 0x8affa5a9, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "ps_01.3a", 0x77b7ccab, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "ps_02.4a", 0x0122720b, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "ps_03.5a", 0x64fa58d4, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "ps_04.6a", 0x60da42c8, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "ps_05.7a", 0xc54ea839, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "ps_06.8a", 0x04c5acbd, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "ps_07.9a", 0xa544f4cc, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "ps_08.10a", 0x8f02f436, 0x200006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "ps_q.5k", 0x49ff4446, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "ps-q1.1k", 0x31fd8726, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q2.2k", 0x980a9eef, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q3.3k", 0x0dd44491, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "ps-q4.4k", 0xbed42f03, 0x180000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Saturday Night Slam Masters (World 930713)
+    GameDef g;
+    g.info.set = "slammast"; g.info.parent = ""; g.info.title = "Saturday Night Slam Masters";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 4; g.info.buttons = 3; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump", "Grab"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 46; g.board.cpsbValue = 3073;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x16; g.board.priority = {0x0, 0x2, 0x28, 0x2a}; g.board.paletteControl = 0x2c;
+    g.board.layerEnable = {0x4, 0x8, 0x10, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x8000, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x10000, 0x17fff, 2}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x600000;
+    g.qsound = true; g.kabuki = {0x54321076, 0x65432107, 0x3131, 0x19}; g.qsoundRegionSize = 0x400000;
+    g.rawAudioRom = true;
+    g.roms = {
+        {"maincpu", "mbe_23e.8f", 0x5394057a, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbe_24b.9e", 0x95d5e729, 0x080000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbe_28b.9f", 0xb1c7cbcb, 0x080001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbe_25b.10e", 0xa50d3fd4, 0x0c0000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbe_29b.10f", 0x08e32e56, 0x0c0001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbe_21a.6f", 0xd5007b05, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbe_20a.5f", 0xaeb557b0, 0x180000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "mb-1m.3a", 0x41468e06, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-3m.5a", 0xf453aa9e, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-2m.4a", 0x2ffbfea8, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-4m.6a", 0x1eb9841d, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-5m.7a", 0x506b9dc9, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-7m.9a", 0xaff8c2fb, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-6m.8a", 0xb76c70e9, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-8m.10a", 0xe60c9556, 0x200006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-10m.3c", 0x97976ff5, 0x400000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-12m.5c", 0xb350a840, 0x400002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-11m.4c", 0x8fb94743, 0x400004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-13m.6c", 0xda810d5f, 0x400006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "mb_qa.5k", 0xe21a03c4, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "mb-q1.1k", 0x0630c3ce, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q2.2k", 0x354f9c21, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q3.3k", 0x7838487c, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q4.4k", 0xab66e087, 0x180000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q5.1m", 0xc789fef2, 0x200000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q6.2m", 0xecb81b61, 0x280000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q7.3m", 0x041e49ba, 0x300000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q8.4m", 0x59fe702a, 0x380000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Saturday Night Slam Masters (USA 930713)
+    GameDef g;
+    g.info.set = "slammastu"; g.info.parent = "slammast"; g.info.title = "Saturday Night Slam Masters (USA 930713)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 4; g.info.buttons = 3; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump", "Grab"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 46; g.board.cpsbValue = 3073;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x16; g.board.priority = {0x0, 0x2, 0x28, 0x2a}; g.board.paletteControl = 0x2c;
+    g.board.layerEnable = {0x4, 0x8, 0x10, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x8000, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x10000, 0x17fff, 2}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x600000;
+    g.qsound = true; g.kabuki = {0x54321076, 0x65432107, 0x3131, 0x19}; g.qsoundRegionSize = 0x400000;
+    g.rawAudioRom = true;
+    g.roms = {
+        {"maincpu", "mbu_23e.8f", 0x224f0062, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbu_24b.9e", 0x95d5e729, 0x080000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbu_28b.9f", 0xb1c7cbcb, 0x080001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbu_25b.10e", 0xa50d3fd4, 0x0c0000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbu_29b.10f", 0x08e32e56, 0x0c0001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbu_21a.6f", 0xd5007b05, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbu_20a.5f", 0xfc848af5, 0x180000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "mb-1m.3a", 0x41468e06, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-3m.5a", 0xf453aa9e, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-2m.4a", 0x2ffbfea8, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-4m.6a", 0x1eb9841d, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-5m.7a", 0x506b9dc9, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-7m.9a", 0xaff8c2fb, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-6m.8a", 0xb76c70e9, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-8m.10a", 0xe60c9556, 0x200006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-10m.3c", 0x97976ff5, 0x400000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-12m.5c", 0xb350a840, 0x400002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-11m.4c", 0x8fb94743, 0x400004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-13m.6c", 0xda810d5f, 0x400006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "mb_qa.5k", 0xe21a03c4, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "mb-q1.1k", 0x0630c3ce, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q2.2k", 0x354f9c21, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q3.3k", 0x7838487c, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q4.4k", 0xab66e087, 0x180000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q5.1m", 0xc789fef2, 0x200000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q6.2m", 0xecb81b61, 0x280000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q7.3m", 0x041e49ba, 0x300000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q8.4m", 0x59fe702a, 0x380000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Muscle Bomber: The Body Explosion (Japan 930713)
+    GameDef g;
+    g.info.set = "mbomberj"; g.info.parent = "slammast"; g.info.title = "Muscle Bomber: The Body Explosion (Japan 930713)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 4; g.info.buttons = 3; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump", "Grab"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 46; g.board.cpsbValue = 3073;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x16; g.board.priority = {0x0, 0x2, 0x28, 0x2a}; g.board.paletteControl = 0x2c;
+    g.board.layerEnable = {0x4, 0x8, 0x10, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x8000, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x10000, 0x17fff, 2}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x600000;
+    g.qsound = true; g.kabuki = {0x54321076, 0x65432107, 0x3131, 0x19}; g.qsoundRegionSize = 0x400000;
+    g.rawAudioRom = true;
+    g.roms = {
+        {"maincpu", "mbj_23e.8f", 0x0d06036a, 0x000000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbj_22b.7f", 0xacd38478, 0x080000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbj_21a.6f", 0xd5007b05, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbj_20a.5f", 0xaeb557b0, 0x180000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "mb_01.3a", 0xa53b1c81, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_02.4a", 0x23fe10f6, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_03.5a", 0xcb866c2f, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_04.6a", 0xc9143e75, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_05.7a", 0x506b9dc9, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_06.8a", 0xaff8c2fb, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_07.9a", 0xb76c70e9, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_08.10a", 0xe60c9556, 0x200006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_10.3c", 0x97976ff5, 0x400000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_11.4c", 0xb350a840, 0x400002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_12.5c", 0x8fb94743, 0x400004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_13.6c", 0xda810d5f, 0x400006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "mb_qa.5k", 0xe21a03c4, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "mb-q1.1k", 0x0630c3ce, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q2.2k", 0x354f9c21, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q3.3k", 0x7838487c, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q4.4k", 0xab66e087, 0x180000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q5.1m", 0xc789fef2, 0x200000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q6.2m", 0xecb81b61, 0x280000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q7.3m", 0x041e49ba, 0x300000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q8.4m", 0x59fe702a, 0x380000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Muscle Bomber Duo: Ultimate Team Battle (World 931206)
+    GameDef g;
+    g.info.set = "mbombrd"; g.info.parent = ""; g.info.title = "Muscle Bomber Duo: Ultimate Team Battle";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 4; g.info.buttons = 3; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump", "Grab"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 30; g.board.cpsbValue = 3074;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x2a; g.board.priority = {0x2c, 0x2e, 0x30, 0x32}; g.board.paletteControl = 0x1c;
+    g.board.layerEnable = {0x4, 0x8, 0x10, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x8000, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x10000, 0x17fff, 2}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x600000;
+    g.qsound = true; g.kabuki = {0x54321076, 0x65432107, 0x3131, 0x19}; g.qsoundRegionSize = 0x400000;
+    g.roms = {
+        {"maincpu", "mbde_26.11e", 0x72b7451c, 0x000000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbde_30.11f", 0xa036dc16, 0x000001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbde_27.12e", 0x4086f534, 0x040000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbde_31.12f", 0x085f47f0, 0x040001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbde_24.9e", 0xc20895a5, 0x080000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbde_28.9f", 0x2618d5e1, 0x080001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbde_25.10e", 0x9bdb6b11, 0x0c0000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbde_29.10f", 0x3f52d5e5, 0x0c0001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbde_21.6f", 0x690c026a, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbde_20.5f", 0xb8b2139b, 0x180000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "mb-1m.3a", 0x41468e06, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-3m.5a", 0xf453aa9e, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-2m.4a", 0x2ffbfea8, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-4m.6a", 0x1eb9841d, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-5m.7a", 0x506b9dc9, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-7m.9a", 0xaff8c2fb, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-6m.8a", 0xb76c70e9, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-8m.10a", 0xe60c9556, 0x200006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-10m.3c", 0x97976ff5, 0x400000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-12m.5c", 0xb350a840, 0x400002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-11m.4c", 0x8fb94743, 0x400004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb-13m.6c", 0xda810d5f, 0x400006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "mb_q.5k", 0xd6fa76d1, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "mb-q1.1k", 0x0630c3ce, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q2.2k", 0x354f9c21, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q3.3k", 0x7838487c, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q4.4k", 0xab66e087, 0x180000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q5.1m", 0xc789fef2, 0x200000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q6.2m", 0xecb81b61, 0x280000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q7.3m", 0x041e49ba, 0x300000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q8.4m", 0x59fe702a, 0x380000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}
+
+{   // Muscle Bomber Duo: Heat Up Warriors (Japan 931206)
+    GameDef g;
+    g.info.set = "mbombrdj"; g.info.parent = "mbombrd"; g.info.title = "Muscle Bomber Duo: Heat Up Warriors (Japan 931206)";
+    g.info.year = "1993"; g.info.manufacturer = "Capcom"; g.info.system = "Capcom CPS-1 (QSound)";
+    g.info.players = 4; g.info.buttons = 3; g.info.rotation = 0;
+    g.info.joystick = "8-way";
+    g.info.buttonNames = {"Attack", "Jump", "Grab"};
+    g.cpuClock = 12000000;
+    g.board.cpsbAddr = 30; g.board.cpsbValue = 3074;
+    g.board.multFactor1 = -1; g.board.multFactor2 = -1; g.board.multLo = -1; g.board.multHi = -1;
+    g.board.layerControl = 0x2a; g.board.priority = {0x2c, 0x2e, 0x30, 0x32}; g.board.paletteControl = 0x1c;
+    g.board.layerEnable = {0x4, 0x8, 0x10, 0x0, 0x0};
+    g.board.bankSizes = {0x8000, 0x8000, 0x8000, 0x0};
+    g.board.mapper = {{GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x00000, 0x07fff, 0}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x08000, 0x0ffff, 1}, {GFX_SPRITES | GFX_SCROLL1 | GFX_SCROLL2 | GFX_SCROLL3, 0x10000, 0x17fff, 2}};
+    g.board.in2Addr = -1;
+    g.dips = {0xff, 0xff, 0xff};
+    g.gfxRegionSize = 0x600000;
+    g.qsound = true; g.kabuki = {0x54321076, 0x65432107, 0x3131, 0x19}; g.qsoundRegionSize = 0x400000;
+    g.roms = {
+        {"maincpu", "mbdj_26.11e", 0x72b7451c, 0x000000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbdj_30.11f", 0xbeff31cf, 0x000001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbdj_27.12e", 0x4086f534, 0x040000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbdj_31.12f", 0x085f47f0, 0x040001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbdj_24.9e", 0xc20895a5, 0x080000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbdj_28.9f", 0x2618d5e1, 0x080001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbdj_25.10e", 0x9bdb6b11, 0x0c0000, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbdj_29.10f", 0x3f52d5e5, 0x0c0001, 0x20000, RomLoad::Byte16},
+        {"maincpu", "mbdj_21.6f", 0x690c026a, 0x100000, 0x80000, RomLoad::WordSwap16},
+        {"maincpu", "mbdj_20.5f", 0xb8b2139b, 0x180000, 0x80000, RomLoad::WordSwap16},
+        {"gfx", "mb_01.3a", 0xa53b1c81, 0x000000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_02.4a", 0x23fe10f6, 0x000002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_03.5a", 0xcb866c2f, 0x000004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_04.6a", 0xc9143e75, 0x000006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_05.7a", 0x506b9dc9, 0x200000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_06.8a", 0xaff8c2fb, 0x200002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_07.9a", 0xb76c70e9, 0x200004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_08.10a", 0xe60c9556, 0x200006, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_10.3c", 0x97976ff5, 0x400000, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_11.4c", 0xb350a840, 0x400002, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_12.5c", 0x8fb94743, 0x400004, 0x80000, RomLoad::Word64},
+        {"gfx", "mb_13.6c", 0xda810d5f, 0x400006, 0x80000, RomLoad::Word64},
+        {"audiocpu", "mb_qa.5k", 0xe21a03c4, 0x00000, 0x08000, RomLoad::Plain},
+        {"audiocpu", nullptr, 0, 0x10000, 0x18000, RomLoad::Continue},
+        {"qsound", "mb-q1.1k", 0x0630c3ce, 0x000000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q2.2k", 0x354f9c21, 0x080000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q3.3k", 0x7838487c, 0x100000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q4.4k", 0xab66e087, 0x180000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q5.1m", 0xc789fef2, 0x200000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q6.2m", 0xecb81b61, 0x280000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q7.3m", 0x041e49ba, 0x300000, 0x80000, RomLoad::Plain},
+        {"qsound", "mb-q8.4m", 0x59fe702a, 0x380000, 0x80000, RomLoad::Plain},
+    };
+    d.push_back(std::move(g));
+}

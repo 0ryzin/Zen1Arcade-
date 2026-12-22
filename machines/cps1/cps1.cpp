@@ -77,6 +77,13 @@ Cps1Machine::Cps1Machine(const GameDef& def, emu::RegionMap regions)
         qsound_.setSamples(&regions_["qsound"]);
         decryptProgram();
     }
+    qsoundBoard_ = def.qsound;
+    if (qsoundBoard_) {
+        eeprom_.setByteMode(true);
+        qsound_.setSamples(&regions_["qsound"]);
+        if (def.rawAudioRom) audioRomRaw_.assign(audioRom_->begin(), audioRom_->begin() + 0x8000);
+        if (def.kabuki.set()) kabukiDecodeCps1(*audioRom_, z80Opcodes_, def.kabuki);
+    }
     decodeGfx();
 
     cpu_ = std::make_unique<Cpu68k>();
@@ -96,7 +103,7 @@ emu::VideoInfo Cps1Machine::video() const {
 }
 
 int Cps1Machine::audioSampleRate() const {
-    return cps2_ ? static_cast<int>(std::lround(QSound::kSampleRate)) : static_cast<int>(std::lround(kYmClock / 64.0));
+    return cps2_ || qsoundBoard_ ? static_cast<int>(std::lround(QSound::kSampleRate)) : static_cast<int>(std::lround(kYmClock / 64.0));
 }
 
 void Cps1Machine::reset() {
@@ -114,7 +121,12 @@ void Cps1Machine::reset() {
 
     z80_init(z80_.get());
     z80_->userdata = this;
-    if (cps2_) {
+    if (!z80Opcodes_.empty())
+        z80_->read_opcode = [](void* u, std::uint16_t a) {
+            auto* m = static_cast<Cps1Machine*>(u);
+            return a < 0x8000 ? m->z80Opcodes_[a] : m->z80ReadCps2(a);
+        };
+    if (cps2_ || qsoundBoard_) {
         z80_->read_byte = [](void* u, std::uint16_t a) { return static_cast<Cps1Machine*>(u)->z80ReadCps2(a); };
         z80_->write_byte = [](void* u, std::uint16_t a, std::uint8_t v) { static_cast<Cps1Machine*>(u)->z80WriteCps2(a, v); };
     } else {
@@ -225,6 +237,7 @@ std::uint16_t Cps1Machine::read16(std::uint32_t a) {
     if (a < 0x400000) return static_cast<std::uint16_t>(((*mainRom_)[a] << 8) | (*mainRom_)[a + 1]);
     if (a >= 0xff0000) return mainRam_[(a & 0xffff) >> 1];
     if (a >= 0x900000 && a < 0x930000) return gfxram_[(a - 0x900000) >> 1];
+    if (qsoundBoard_ && a >= 0xf00000 && a < 0xf20000) return readQsoundBoard(a);
     if (a >= 0x800000 && a < 0x800008) return in1_;
     if (a >= 0x800018 && a < 0x800020) {
         const int off = static_cast<int>((a - 0x800018) >> 1);
@@ -254,6 +267,7 @@ void Cps1Machine::write16(std::uint32_t a, std::uint16_t d, std::uint16_t mask) 
     auto combine = [&](std::uint16_t& dst) { dst = static_cast<std::uint16_t>((dst & ~mask) | (d & mask)); };
     if (a >= 0xff0000) { combine(mainRam_[(a & 0xffff) >> 1]); return; }
     if (a >= 0x900000 && a < 0x930000) { combine(gfxram_[(a - 0x900000) >> 1]); return; }
+    if (qsoundBoard_ && writeQsoundBoard(a, d, mask)) return;
     if (a >= 0x800100 && a < 0x800140) { cpsAWrite(static_cast<int>((a - 0x800100) >> 1), d, mask); return; }
     if (a >= 0x800140 && a < 0x800180) { cpsBWrite(static_cast<int>((a - 0x800140) >> 1), d, mask); return; }
     if (a >= 0x800180 && a < 0x800188) {
@@ -384,12 +398,16 @@ void Cps1Machine::runFrame() {
     for (int line = 0; line < kVTotal; ++line) {
         const auto target = cpu_->getClock() + static_cast<moira::i64>(std::lround(cpuPerLine));
         cpu_->executeUntil(target);
-        z80Cycle_ += z80PerLine;
-        runSoundUntil(z80Cycle_);
-        ymSampleAcc_ += ymPerLine;
-        const int n = static_cast<int>(ymSampleAcc_);
-        ymSampleAcc_ -= n;
-        generateAudio(n);
+        if (qsoundBoard_) {
+            runQsoundLine();
+        } else {
+            z80Cycle_ += z80PerLine;
+            runSoundUntil(z80Cycle_);
+            ymSampleAcc_ += ymPerLine;
+            const int n = static_cast<int>(ymSampleAcc_);
+            ymSampleAcc_ -= n;
+            generateAudio(n);
+        }
 
         if (line == kVBlankStart - 1) {
             renderFrame();        // what the monitor shows this frame

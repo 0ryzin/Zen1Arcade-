@@ -27,10 +27,9 @@ own compatibility list is the best guide, and many games will not work.
 
 ## Speed
 
-The game's frames are paced by Zen1: one emulated frame per engine frame, at the disc's
-video rate (50 Hz for PAL discs, 59.94 Hz for NTSC). For a PAL game that offers a 60 Hz
-mode (Super Dragon Ball Z's first screen does), keep **PAL 50**: Zen1 runs the game at the
-rate its disc declares.
+The game's frames are paced by Zen1 at the rate the emulated video chip runs at, also when the game changes it. For a
+PAL game that offers a 60 Hz mode (Super Dragon Ball Z's first screen does), choose **PAL 60** on a 60 Hz screen such as
+the cabinet's: one game frame per refresh is smoother than 50 frames spread over 60. PAL 50 is a little lighter on the CPU.
 
 Rendering is OpenGL ES 3.2 through EGL, using the system's own graphics driver (the
 Steam Deck's on the Deck). With software rendering on 2 CPU cores, menus run faster than

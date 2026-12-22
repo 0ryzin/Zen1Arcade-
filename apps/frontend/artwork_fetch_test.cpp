@@ -248,6 +248,9 @@ static void realTests() {
                                            {"pacman", "Pac-Man (Midway)"}, {"galaga", "Galaga (Namco rev. B)"}};
     for (const QString& set : titles.keys())
         for (const char* kind : {"flyers", "logos", "titles"}) jobs << arcadeJob(dir, set, QString::fromLatin1(kind), titles.value(set));
+    // By the built-in list only (the title is no help): Pac-Man's logo is filed under another machine's name.
+    for (const char* set : {"frogger", "dino", "dkong", "mspacman"})
+        jobs << arcadeJob(dir, QString::fromLatin1(set), QStringLiteral("logos"), QStringLiteral("no such title"));
     for (const char* u : {"https://adb.arcadeitalia.net/media/mame.current/marquees/mslug.png", "https://adb.arcadeitalia.net/",
                           "https://raw.githubusercontent.com/libretro/libretro-database/master/dat/FBNeo%20-%20Arcade%20Games.dat",
                           "https://raw.githubusercontent.com/libretro/libretro-database/master/dat/MAME.dat",
@@ -269,6 +272,7 @@ static void realTests() {
     }
     std::printf("real: summary: %s\n", qPrintable(ArtworkFetcher::summary(r)));
     // The run itself must have worked: at least the libretro pictures arrive when the runner has the internet.
+    CHECK(validFile(dir + "/downloaded/logos/pacman.png"), "Pac-Man's logo is found, saved and decodes");
     CHECK(r.saved > 0, "at least one real picture was downloaded, saved and decodes");
     int decodable = 0;
     for (const auto& j : jobs) decodable += validFile(j.savePath) ? 1 : 0;

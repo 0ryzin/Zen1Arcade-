@@ -77,6 +77,11 @@ static inline uint8_t nextb(z80* const z) {
   return rb(z, z->pc++);
 }
 
+// Zen1 addition: the next byte as an instruction (M1) fetch
+static inline uint8_t nextop(z80* const z) {
+  return z->read_opcode ? z->read_opcode(z->userdata, z->pc++) : nextb(z);
+}
+
 static inline uint16_t nextw(z80* const z) {
   z->pc += 2;
   return rw(z, z->pc - 2);
@@ -704,6 +709,7 @@ static inline void process_interrupts(z80* const z) {
 // and userdata must be manually set by the user afterwards.
 void z80_init(z80* const z) {
   z->read_byte = NULL;
+  z->read_opcode = NULL;
   z->write_byte = NULL;
   z->port_in = NULL;
   z->port_out = NULL;
@@ -763,7 +769,7 @@ void z80_step(z80* const z) {
   if (z->halted) {
     exec_opcode(z, 0x00);
   } else {
-    const uint8_t opcode = nextb(z);
+    const uint8_t opcode = nextop(z);
     exec_opcode(z, opcode);
   }
 
@@ -1235,10 +1241,10 @@ void exec_opcode(z80* const z, uint8_t opcode) {
     z->l_ = l;
   } break; // exx
 
-  case 0xCB: exec_opcode_cb(z, nextb(z)); break;
-  case 0xED: exec_opcode_ed(z, nextb(z)); break;
-  case 0xDD: exec_opcode_ddfd(z, nextb(z), &z->ix); break;
-  case 0xFD: exec_opcode_ddfd(z, nextb(z), &z->iy); break;
+  case 0xCB: exec_opcode_cb(z, nextop(z)); break;
+  case 0xED: exec_opcode_ed(z, nextop(z)); break;
+  case 0xDD: exec_opcode_ddfd(z, nextop(z), &z->ix); break;
+  case 0xFD: exec_opcode_ddfd(z, nextop(z), &z->iy); break;
 
   default: fprintf(stderr, "unknown opcode %02X\n", opcode); break;
   }

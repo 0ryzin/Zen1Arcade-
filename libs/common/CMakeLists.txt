@@ -6,7 +6,8 @@ add_library(zen1_common STATIC
     src/log.cpp
     src/collections.cpp
     src/artwork_id.cpp
-    src/artwork_fetch.cpp)
+    src/artwork_fetch.cpp
+    src/arcade_art.cpp)
 target_include_directories(zen1_common PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${CMAKE_BINARY_DIR}/generated)

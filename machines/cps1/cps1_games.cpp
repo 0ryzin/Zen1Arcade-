@@ -78,6 +78,9 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
     if (!g) return nullptr;
     std::vector<emu::RomRegion> regions = {
         {"maincpu", 0x400000}, {"gfx", gfxSize(*g)}, {"audiocpu", 0x18000}, {"oki", 0x40000}};
+    if (g->qsound)
+        regions = {{"maincpu", 0x400000}, {"gfx", gfxSize(*g)}, {"audiocpu", 0x28000},
+                   {"qsound", std::max<std::uint32_t>(g->qsoundRegionSize, 0x10000)}};
     if (g->cps2)
         regions = {{"maincpu", 0x400000}, {"gfx", gfxSize(*g)}, {"audiocpu", 0x50000},
                    {"qsound", std::max<std::uint32_t>(g->qsoundRegionSize, 0x10000)}, {"key", 0x20, 0xff}};
@@ -90,7 +93,7 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
         return nullptr;
     }
     auto m = std::make_unique<Cps1Machine>(*g, std::move(loaded.regions));
-    if (g->cps2) {
+    if (g->cps2 || g->qsound) {
         // QSound DSP tables from the user's qsound.zip (MAME): optional.
         const std::vector<emu::RomFile> dsp = {{"dsp", "dl-1425.bin", 0xd6cf5ef5, 0, 0x2000, emu::RomLoad::Plain}};
         if (emu::findSetZip(gamesDir, "qsound")) {

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "artwork_fetcher.hpp"
 
+#include "zen1/arcade_art.hpp"
+
 #include "zen1/artwork_id.hpp"
 #include "zen1/log.hpp"
 
@@ -85,6 +87,9 @@ QList<ArtworkFetcher::Attempt> ArtworkFetcher::plan(const ArtJob& j) const {
         out << a;
     };
     if (j.arcade) {
+        // First the file known to show this game (built-in list), then the guesses.
+        const auto known = zen1::artwork::arcadeArtFile(j.set.toStdString(), j.kind.toStdString());
+        if (!known.empty()) add(QStringLiteral("libretro-thumbnails (MAME)"), src_.arcadeThumbs, QString::fromStdString(known));
         // arcadeitalia's folder names are not libretro's: handled in `add` by the provider name
         QString t = src_.arcade;
         t.replace(QStringLiteral("{kind}"), arcadeKind(j.kind)).replace(QStringLiteral("{set}"), j.set);

@@ -17,7 +17,7 @@ TESTED = {
                "Experimental. The real Atomiswave set (every file CRC-checked against MAME) with awbios.zip, on "
                "Flycast's core inside Zen1's engine (builds with ZEN1_WITH_ATOMISWAVE): SEGA and ADX logos, Mode "
                "Select, Soldier Select, Mission 1 with enemies and a tank, continue and game over, with sound, in a "
-               "12000-frame run and engine runs with 0 audio underruns. Software rendering on 2 CPU cores: up to 40% "
+               "12000-frame run and engine runs (sound gaps were not measured properly then: the counter could not see them). Software rendering on 2 CPU cores: up to 40% "
                "of gameplay frames late (the Steam Deck's GPU should do better, untested). Menu text is Japanese "
                "(BIOS region). Not played by a person; not tried on the Steam Deck or the cabinet. See "
                "docs/ATOMISWAVE.md."),
@@ -75,12 +75,17 @@ TESTED = {
               "not heard on speakers: see docs/DONKEY_KONG_SOUND.md."),
 }
 
+NEW_BOARD = ("New in December 2026 and NOT yet tried with a real ROM set: tested with hand-written programs for both CPUs. "
+             "Expect possible faults. The sound filters are not reproduced (a brighter tone than the cabinet's).")
 KNOWN = {
     "Namco Galaxian": "Sound is Zen1's own approximation of the discrete sound board.",
     "SNK Neo Geo MVS": "Needs neogeo.zip (any MVS BIOS listed in docs/HARDWARE_RESEARCH.md). "
                        "Calendar chip simplified; no memory card. YM2610 runs at low fidelity "
                        "(native ~55.6 kHz) for speed.",
     "Namco Pac-Man": "",
+    "Konami Frogger": NEW_BOARD, "Konami Scramble": NEW_BOARD, "Konami Super Cobra": NEW_BOARD,
+    "Capcom CPS-1 (QSound)": "New in December 2026 and NOT yet tried with a real ROM set: tested with hand-written programs, and the "
+                             "sound CPU's decryption compared with MAME's. Expect possible faults. Players 1 and 2 only.",
     "Capcom CPS-1": "Clone revisions (regional versions and boards MAME runs on the same hardware) are listed; "
                     "a zip of any of them is identified by its contents.",
     "Capcom CPS-2": "Needs the set's own .key file (in current MAME sets). QSound uses Zen1's own tables unless "
@@ -171,7 +176,7 @@ CONSOLES = [
      "mixed in for the cartridges that carry them. Save states (F5/F9)."),
     ("Sony PlayStation 2", ".iso (checked: SYSTEM.CNF with BOOT2)", "Play! (the System 256 core; Linux builds)",
      "Yes: Super Dragon Ball Z (Europe, SLES-54161): boot logos, menus, 3D intro movie and battles (Mesa software GL)",
-     "Yes: same game, in-game music and effects; 50 Hz PAL timing (one emulated frame per Zen1 frame)",
+     "Yes: same game, in-game music and effects, in its 50 Hz and 60 Hz modes",
      "Yes: same game, menus, character select and battles driven by the cabinet stick and buttons (scripted)",
      "Partly: Super Dragon Ball Z reaches and plays battles in scripted runs; not yet played by a person, not on "
      "the Steam Deck",

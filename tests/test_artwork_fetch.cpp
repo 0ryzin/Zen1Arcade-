@@ -139,3 +139,22 @@ TEST("Artwork: the ledger remembers what failed and why, and when to look again"
     CHECK(n.load(file) && n.size() == l.size());
     std::filesystem::remove_all(dir);
 }
+
+#include "zen1/arcade_art.hpp"
+#include "zen1/emu/games.hpp"
+
+TEST("Artwork: every arcade game has its exact picture file, Pac-Man's logo included") {
+    CHECK_EQ(zen1::artwork::arcadeArtFile("pacman", "logos"), std::string("Pac-Man (Coleco, rev. 29)"));
+    CHECK_EQ(zen1::artwork::arcadeArtFile("pacman", "flyers"), std::string("Pac-Man (Midway)"));
+    CHECK_EQ(zen1::artwork::arcadeArtFile("frogger", "logos"), std::string("Frogger"));
+    CHECK(zen1::artwork::arcadeArtFile("pacman", "nonsense").empty());
+    CHECK(zen1::artwork::arcadeArtFile("no-such-game", "logos").empty());
+    CHECK(zen1::artwork::arcadeArtVersion().size() == 16);
+    int without = 0, games = 0;
+    for (const auto& g : zen1::emu::supportedGames()) {
+        if (!g.parent.empty()) continue;
+        ++games;
+        without += zen1::artwork::arcadeArtFile(g.set, "logos").empty();
+    }
+    CHECK(games > 50 && without <= 1);
+}

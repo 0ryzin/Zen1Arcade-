@@ -104,10 +104,19 @@ double Sound::sample() {
 
 // ----------------------------------------------------------------- machine
 
-GalaxianMachine::GalaxianMachine(const emu::GameInfo& info, emu::RegionMap regions, std::array<std::uint8_t, 3> ports)
-    : info_(info), regions_(std::move(regions)), ports_(ports) {
+GalaxianMachine::GalaxianMachine(const emu::GameInfo& info, emu::RegionMap regions, std::array<std::uint8_t, 3> ports,
+                                 Board board)
+    : info_(info), regions_(std::move(regions)), ports_(ports), board_(board) {
     rom_ = regions_["maincpu"];
-    rom_.resize(0x4000, 0xff);
+    rom_.resize(board == Board::SuperCobra ? 0x8000 : 0x4000, 0xff);
+    if (board == Board::Frogger) {  // two ROMs have their data lines D0 and D1 crossed on the board
+        auto swap01 = [](std::uint8_t v) { return static_cast<std::uint8_t>((v & 0xfc) | ((v & 1) << 1) | ((v >> 1) & 1)); };
+        auto& g = regions_["gfx1"];
+        for (size_t i = 0x800; i < 0x1000 && i < g.size(); ++i) g[i] = swap01(g[i]);
+        auto& s = regions_["audiocpu"];
+        for (size_t i = 0; i < 0x800 && i < s.size(); ++i) s[i] = swap01(s[i]);
+    }
+    if (board != Board::Galaxian) konami_ = std::make_unique<KonamiIo>(board, regions_["audiocpu"]);
     decodeGfx();
     buildPalette();
     // Star field: 2^17-1 step LFSR, enabled where the top 8 bits are 1 and bit 0 is 0.
@@ -143,10 +152,32 @@ void GalaxianMachine::reset() {
     starsEnabled_ = false;
     starOrigin_ = 0;
     sound_.reset();
+    blueBackground_ = false;
+    blink_ = 0;
+    if (konami_) konami_->reset();
     audio_.clear();
 }
 
 void GalaxianMachine::setInput(const emu::CabinetInput& in) {
+    if (konami_) {
+        // Active-low inputs with the DIP switches between them; ports_ holds the switches.
+        std::uint8_t a = 0xff, b = static_cast<std::uint8_t>(0xfc | ports_[1]), c = static_cast<std::uint8_t>(0xf1 | ports_[2]);
+        for (const auto& p : in.player) {
+            if (p.right && !p.left) a &= static_cast<std::uint8_t>(~0x10);
+            if (p.left && !p.right) a &= static_cast<std::uint8_t>(~0x20);
+            if (p.up && !p.down) c &= static_cast<std::uint8_t>(~0x10);
+            if (p.down && !p.up) c &= static_cast<std::uint8_t>(~0x40);
+            if (info_.buttons >= 1 && p.button[0]) a &= static_cast<std::uint8_t>(~0x08);
+            if (info_.buttons >= 2 && p.button[1]) a &= static_cast<std::uint8_t>(~0x02);
+        }
+        if (in.player[0].coin) a &= static_cast<std::uint8_t>(~0x80);
+        if (in.player[1].coin) a &= static_cast<std::uint8_t>(~0x40);
+        if (in.service) a &= static_cast<std::uint8_t>(~0x04);
+        if (in.player[0].start) b &= static_cast<std::uint8_t>(~0x80);
+        if (in.player[1].start) b &= static_cast<std::uint8_t>(~0x40);
+        konami_->setInputs(a, b, c);
+        return;
+    }
     // Active-high inputs. Upright cabinet: both panels drive the one control set.
     std::uint8_t i0 = ports_[0], i1 = ports_[1];
     for (const auto& p : in.player) {
@@ -163,6 +194,7 @@ void GalaxianMachine::setInput(const emu::CabinetInput& in) {
 }
 
 std::uint8_t GalaxianMachine::read(std::uint16_t a) {
+    if (konami_) return readKonami(a);
     if (a < 0x4000) return rom_[a];
     if (a < 0x4800) return ram_[a & 0x3ff];
     if (a >= 0x5000 && a < 0x5800) return vram_[a & 0x3ff];
@@ -174,6 +206,7 @@ std::uint8_t GalaxianMachine::read(std::uint16_t a) {
 }
 
 void GalaxianMachine::write(std::uint16_t a, std::uint8_t v) {
+    if (konami_) { writeKonami(a, v); return; }
     if (a < 0x4000) return;
     if (a < 0x4800) { ram_[a & 0x3ff] = v; return; }
     if (a >= 0x5000 && a < 0x5800) { vram_[a & 0x3ff] = v; return; }
@@ -241,9 +274,18 @@ void GalaxianMachine::buildPalette() {
 }
 
 void GalaxianMachine::render() {
-    std::fill(frame_.begin(), frame_.end(), 0u);
+    const bool frogger = board_ == Board::Frogger;
+    const bool konamiStars = board_ == Board::Scramble || board_ == Board::SuperCobra;
+    std::fill(frame_.begin(), frame_.end(), konamiStars && blueBackground_ ? 0x000056u : 0u);
+    if (frogger)  // the river side of the screen is blue
+        for (int row = 0; row < kHeight; ++row)
+            std::fill_n(frame_.begin() + row * kWidth, 128, 0x000047u);
+    if (konamiStars) drawStars();
+    // Frogger's board swaps the nibbles of scroll and sprite positions, and the colour lines.
+    auto position = [&](std::uint8_t v) { return frogger ? static_cast<std::uint8_t>((v >> 4) | (v << 4)) : v; };
+    auto colourOf = [&](int c) { return frogger ? ((c >> 1) & 3) | ((c << 2) & 4) : c; };
     // Stars (screen lines 16..239 are the visible ones).
-    if (starsEnabled_) {
+    if (starsEnabled_ && board_ == Board::Galaxian) {
         for (int row = 0; row < kHeight; ++row) {
             const int y = row + 16;
             std::uint32_t offs = (starOrigin_ + static_cast<std::uint32_t>(y) * 512) % kStarPeriod;
@@ -260,8 +302,8 @@ void GalaxianMachine::render() {
     // Tiles: 32x32, each column scrolled vertically, colour per column.
     for (int x = 0; x < 256; ++x) {
         const int col = x >> 3;
-        const int scroll = obj_[static_cast<size_t>(col * 2)];
-        const int colour = obj_[static_cast<size_t>(col * 2 + 1)] & 7;
+        const int scroll = position(obj_[static_cast<size_t>(col * 2)]);
+        const int colour = colourOf(obj_[static_cast<size_t>(col * 2 + 1)] & 7);
         for (int row = 0; row < kHeight; ++row) {
             const int ty = (row + 16 + scroll) & 255;
             const int code = vram_[static_cast<size_t>((ty >> 3) * 32 + col)];
@@ -272,10 +314,10 @@ void GalaxianMachine::render() {
     // Sprites: 8 at 0x40, lower numbers in front; the first 16 pixels are clipped.
     for (int n = 7; n >= 0; --n) {
         const std::uint8_t* b = &obj_[static_cast<size_t>(0x40 + n * 4)];
-        const int sy = static_cast<std::uint8_t>(240 - (b[0] - (n < 3 ? 1 : 0)));
+        const int sy = static_cast<std::uint8_t>(240 - (position(b[0]) - (n < 3 ? 1 : 0)));
         const int code = b[1] & 0x3f;
         const bool fx = b[1] & 0x40, fy = b[1] & 0x80;
-        const int colour = b[2] & 7;
+        const int colour = colourOf(b[2] & 7);
         const int sx = static_cast<std::uint8_t>(b[3] + 1);
         for (int y = 0; y < 16; ++y) {
             const int row = sy + y - 16;
@@ -299,6 +341,12 @@ void GalaxianMachine::render() {
             if (static_cast<std::uint8_t>(base[w * 4 + 1] + y) == 0xff) (w == 7 ? missile : shell) = w;
         for (int which : {shell, missile}) {
             if (which < 0) continue;
+            if (konamiStars) {  // Scramble: two yellow pixels, further left
+                const int right = 255 - base[which * 4 + 3] - 5;
+                for (int k = 0; k < 2; ++k)
+                    if (right - k >= 0 && right - k < 256) frame_[static_cast<size_t>(row * kWidth + right - k)] = 0xffff00u;
+                continue;
+            }
             const int x0 = 255 - base[which * 4 + 3] - 4;
             const std::uint32_t c = which == 7 ? 0xffff00u : 0xffffffu;
             for (int k = 0; k < 4; ++k)
@@ -315,6 +363,7 @@ void GalaxianMachine::runFrame() {
         if (line == 240) {  // VBLANK: NMI when enabled
             render();
             if (irqEnabled_) z80_gen_nmi(z);
+            blink_ += kLines * kCyclesPerLine / kCpuClock / 0.8318;  // 555: 100k, 10k, 10 uF
             // The star generator runs one step short per frame: stars drift sideways.
             starOrigin_ = (starOrigin_ + kStarPeriod - 1) % kStarPeriod;
         }
@@ -322,10 +371,12 @@ void GalaxianMachine::runFrame() {
         while (static_cast<double>(z->cyc) < target) {
             const unsigned long before = z->cyc;
             z80_step(z);
+            if (konami_) konami_->run(static_cast<double>(z->cyc - before) / kCpuClock);
             sampleAcc_ += static_cast<double>(z->cyc - before) * samplesPerCycle;
             while (sampleAcc_ >= 1.0) {
                 sampleAcc_ -= 1.0;
-                const auto v = static_cast<std::int16_t>(std::clamp(sound_.sample() * 26000.0, -32000.0, 32000.0));
+                const double s = konami_ ? konami_->sample() : sound_.sample();
+                const auto v = static_cast<std::int16_t>(std::clamp(s * 26000.0, -32000.0, 32000.0));
                 audio_.push_back(v);
                 audio_.push_back(v);
             }
@@ -347,6 +398,7 @@ struct Def {
     emu::GameInfo info;
     std::array<std::uint8_t, 3> ports;  // IN0, IN1, IN2 defaults (DIP switches)
     std::vector<emu::RomFile> roms;
+    Board board = Board::Galaxian;
 };
 
 const std::vector<Def>& defs() {
@@ -398,6 +450,17 @@ const std::vector<Def>& defs() {
             {"maincpu", "superg.z", 0xe6312e35, 0x2000, 0x0800, RomLoad::Plain},
             {"gfx1", "galmidw.1j", 0x84decf98, 0x0000, 0x0800, RomLoad::Plain},
             {"gfx1", "galmidw.1k", 0xc31ada9e, 0x0800, 0x0800, RomLoad::Plain}, prom}});
+
+        // Konami's boards on the same video hardware (ROM lists from MAME's galaxian driver).
+        auto konami = [](const char* set, const char* parent, const char* title, const char* maker, const char* system,
+                         int buttons, const char* stick, std::vector<std::string> names) {
+            emu::GameInfo g;
+            g.set = set; g.parent = parent; g.title = title; g.year = "1981"; g.manufacturer = maker;
+            g.system = system; g.players = 2; g.buttons = buttons; g.rotation = 90; g.joystick = stick;
+            g.buttonNames = std::move(names);
+            return g;
+        };
+#include "konami_games_data.inc"
         return v;
     }();
     return d;
@@ -426,7 +489,8 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
     const auto* d = findDef(set);
     if (!d) return nullptr;
     auto loaded = emu::loadRomSet(gamesDir, d->info.set, d->info.parent,
-                                  {{"maincpu", 0x4000, 0xff}, {"gfx1", 0x1000}, {"proms", 0x20}}, d->roms);
+                                  {{"maincpu", d->board == Board::SuperCobra ? 0x8000u : 0x4000u, 0xff}, {"audiocpu", 0x2000, 0xff},
+                                   {"gfx1", 0x1000}, {"proms", 0x20}}, d->roms);
     if (!loaded.ok) {
         if (error) {
             *error = "ROM set '" + set + "' is incomplete or a different version. Missing or wrong:";
@@ -434,7 +498,7 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
         }
         return nullptr;
     }
-    return std::make_unique<GalaxianMachine>(d->info, std::move(loaded.regions), d->ports);
+    return std::make_unique<GalaxianMachine>(d->info, std::move(loaded.regions), d->ports, d->board);
 }
 
 }  // namespace zen1::galaxian

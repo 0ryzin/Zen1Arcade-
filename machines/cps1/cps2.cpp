@@ -49,10 +49,11 @@ void Eeprom93c46::write(bool cs, bool clk, bool di) {
     if (clk && !clk_) {  // rising edge
         if (readWord_ >= 0) {
             // Shifting a word out, most significant bit first.
-            out_ = (data[static_cast<size_t>(readWord_)] >> (15 - readBit_)) & 1;
-            if (++readBit_ == 16) {  // sequential read continues with the next word
+            const int width = byteMode_ ? 8 : 16;
+            out_ = (data[static_cast<size_t>(readWord_)] >> (width - 1 - readBit_)) & 1;
+            if (++readBit_ == width) {  // sequential read continues with the next word
                 readBit_ = 0;
-                readWord_ = (readWord_ + 1) & 63;
+                readWord_ = (readWord_ + 1) & (byteMode_ ? 127 : 63);
             }
         } else if (bits_ > 0 || di) {
             // start bit (1) + 2 opcode bits + 6 address bits [+ 16 data bits];
@@ -66,47 +67,52 @@ void Eeprom93c46::write(bool cs, bool clk, bool di) {
 }
 
 void Eeprom93c46::command() {
-    if (bits_ < 9) return;
-    const int op = static_cast<int>((shift_ >> (bits_ - 3)) & 3);
-    const int addr = static_cast<int>((shift_ >> (bits_ - 9)) & 63);
-    if (op == 2 && bits_ == 9) {  // READ: a dummy 0, then the data
-        readWord_ = addr;
-        readBit_ = 0;
-        out_ = false;
+    const int ab = byteMode_ ? 7 : 6, db = byteMode_ ? 8 : 16;  // address and data bits
+    const int head = 3 + ab;                                     // start bit, opcode, address
+    if (bits_ < head) return;
+    const std::uint32_t mask = (1u << ab) - 1u;
+    const auto done = [&] { bits_ = 0; shift_ = 0; };
+    if (bits_ == head) {
+        const int op = static_cast<int>((shift_ >> ab) & 3);
+        const int addr = static_cast<int>(shift_ & mask);
+        if (op == 2) {  // READ: a dummy 0, then the data
+            readWord_ = addr;
+            readBit_ = 0;
+            out_ = false;
+        } else if (op == 0) {
+            const int sub = addr >> (ab - 2);
+            if (sub == 3) writeEnable_ = true;                // EWEN
+            if (sub == 0) writeEnable_ = false;               // EWDS
+            if (sub == 2 && writeEnable_) data.fill(0xffff);  // ERAL
+            if (sub != 1) done();
+        } else if (op == 3) {  // ERASE
+            if (writeEnable_) data[static_cast<size_t>(addr)] = 0xffff;
+            done();
+        }
         return;
     }
-    if (op == 0 && bits_ == 9) {
-        const int sub = addr >> 4;
-        if (sub == 3) writeEnable_ = true;   // EWEN
-        if (sub == 0) writeEnable_ = false;  // EWDS
-        if (sub == 2 && writeEnable_) data.fill(0xffff);  // ERAL
-        if (sub != 1) { bits_ = 0; shift_ = 0; }
-        return;
-    }
-    if (op == 3 && bits_ == 9) {  // ERASE
-        if (writeEnable_) data[static_cast<size_t>(addr)] = 0xffff;
-        bits_ = 0;
-        shift_ = 0;
-        return;
-    }
-    if (bits_ == 25) {
-        const auto value = static_cast<std::uint16_t>(shift_ & 0xffff);
-        const int op2 = static_cast<int>((shift_ >> 22) & 3);
-        const int addr2 = static_cast<int>((shift_ >> 16) & 63);
+    if (bits_ == head + db) {
+        const auto value = static_cast<std::uint16_t>(shift_ & ((1u << db) - 1u));
+        const int op = static_cast<int>((shift_ >> (ab + db)) & 3);
+        const int addr = static_cast<int>((shift_ >> db) & mask);
         if (writeEnable_) {
-            if (op2 == 1) data[static_cast<size_t>(addr2)] = value;  // WRITE
-            if (op2 == 0 && (addr2 >> 4) == 1) data.fill(value);   // WRAL
+            if (op == 1) data[static_cast<size_t>(addr)] = value;       // WRITE
+            if (op == 0 && (addr >> (ab - 2)) == 1) data.fill(value);   // WRAL
         }
         out_ = true;  // ready straight away
-        bits_ = 0;
-        shift_ = 0;
+        done();
     }
 }
 
 std::vector<std::uint8_t> Cps1Machine::nvram() const {
-    if (!cps2_) return {};
+    if (!cps2_ && !qsoundBoard_) return {};
     std::vector<std::uint8_t> v;
-    for (auto w : eeprom_.data) {
+    if (qsoundBoard_) {
+        for (auto w : eeprom_.data) v.push_back(static_cast<std::uint8_t>(w));
+        return v;
+    }
+    for (size_t i = 0; i < 64; ++i) {
+        const auto w = eeprom_.data[i];
         v.push_back(static_cast<std::uint8_t>(w >> 8));
         v.push_back(static_cast<std::uint8_t>(w));
     }
@@ -114,7 +120,11 @@ std::vector<std::uint8_t> Cps1Machine::nvram() const {
 }
 
 void Cps1Machine::setNvram(const std::vector<std::uint8_t>& d) {
-    if (!cps2_ || d.size() != 128) return;
+    if ((!cps2_ && !qsoundBoard_) || d.size() != 128) return;
+    if (qsoundBoard_) {
+        for (size_t i = 0; i < 128; ++i) eeprom_.data[i] = d[i];
+        return;
+    }
     for (size_t i = 0; i < 64; ++i) eeprom_.data[i] = static_cast<std::uint16_t>((d[2 * i] << 8) | d[2 * i + 1]);
 }
 
@@ -225,11 +235,55 @@ void Cps1Machine::latchCps2Objects() {
     std::copy(objram_[static_cast<size_t>(objBank_)].begin(), objram_[static_cast<size_t>(objBank_)].end(), bufferedObj2_.begin());
 }
 
+// Sound CPU (250 Hz interrupt) and QSound samples for one raster line. The CPS-1 QSound
+// boards have the same sound section.
+void Cps1Machine::runQsoundLine() {
+    z80IrqAcc_ += kZ80IrqHz * kLineSeconds;
+    if (z80IrqAcc_ >= 1.0) {
+        z80IrqAcc_ -= 1.0;
+        if (!z80Held_) z80_gen_int(z80_.get(), 0xff);
+    }
+    z80Cycle_ += kZ80Clock * kLineSeconds;
+    if (z80Held_) {
+        z80_->cyc = static_cast<unsigned long>(z80Cycle_);
+    } else {
+        ::z80* z = z80_.get();
+        while (static_cast<double>(z->cyc) < z80Cycle_) z80_step(z);
+    }
+    qsAcc_ += QSound::kSampleRate * kLineSeconds;
+    while (qsAcc_ >= 1.0) {
+        qsAcc_ -= 1.0;
+        std::int16_t l = 0, r = 0;
+        qsound_.generate(l, r);
+        audio_.push_back(l);
+        audio_.push_back(r);
+    }
+}
+
+// CPS-1 QSound boards (Warriors of Fate, Cadillacs and Dinosaurs, The Punisher, Slam Masters):
+// what is in the 68000's F00000-F1FFFF besides the ordinary CPS-1 map (MAME qsound_main_map).
+std::uint16_t Cps1Machine::readQsoundBoard(std::uint32_t a) {
+    if (a < 0xf10000)  // Slam Masters reads the (still encrypted) sound ROM as a check
+        return audioRomRaw_.empty() ? 0 : static_cast<std::uint16_t>(0xff00 | audioRomRaw_[((a - 0xf00000) >> 1) & 0x7fff]);
+    if (a >= 0xf18000 && a < 0xf1a000) return static_cast<std::uint16_t>(0xff00 | qram_[0][(a - 0xf18000) >> 1]);
+    if (a >= 0xf1e000 && a < 0xf20000) return static_cast<std::uint16_t>(0xff00 | qram_[1][(a - 0xf1e000) >> 1]);
+    if (a == 0xf1c000 || a == 0xf1c002) return 0x00ff;  // players 3 and 4: not on Zen1's panel
+    if (a == 0xf1c006) return eeprom_.dataOut() ? 1 : 0;
+    return 0xffff;
+}
+
+bool Cps1Machine::writeQsoundBoard(std::uint32_t a, std::uint16_t d, std::uint16_t mask) {
+    if (a < 0xf00000 || a >= 0xf20000) return false;
+    if (!(mask & 0x00ff)) return true;  // everything here is on the low half of the bus
+    const auto v = static_cast<std::uint8_t>(d);
+    if (a >= 0xf18000 && a < 0xf1a000) qram_[0][(a - 0xf18000) >> 1] = v;
+    else if (a >= 0xf1e000) qram_[1][(a - 0xf1e000) >> 1] = v;
+    else if (a == 0xf1c006) eeprom_.write(v & 0x80, v & 0x40, v & 0x01);  // CS, CLK, DI
+    return true;
+}
+
 void Cps1Machine::runFrameCps2() {
     const double cpuPerLine = kCpuClock * kLineSeconds;
-    const double z80PerLine = kZ80Clock * kLineSeconds;
-    const double qsPerLine = QSound::kSampleRate * kLineSeconds;
-    const double irqPerLine = kZ80IrqHz * kLineSeconds;
     renderedRows_ = 0;
     auto renderTo = [&](int row) {
         row = std::clamp(row, 0, kHeight);
@@ -260,27 +314,7 @@ void Cps1Machine::runFrameCps2() {
         const auto target = cpu_->getClock() + static_cast<moira::i64>(std::lround(cpuPerLine));
         cpu_->executeUntil(target);
 
-        // Sound CPU (250 Hz interrupt) and QSound samples.
-        z80IrqAcc_ += irqPerLine;
-        if (z80IrqAcc_ >= 1.0) {
-            z80IrqAcc_ -= 1.0;
-            if (!z80Held_) z80_gen_int(z80_.get(), 0xff);
-        }
-        z80Cycle_ += z80PerLine;
-        if (z80Held_) {
-            z80_->cyc = static_cast<unsigned long>(z80Cycle_);
-        } else {
-            ::z80* z = z80_.get();
-            while (static_cast<double>(z->cyc) < z80Cycle_) z80_step(z);
-        }
-        qsAcc_ += qsPerLine;
-        while (qsAcc_ >= 1.0) {
-            qsAcc_ -= 1.0;
-            std::int16_t l = 0, r = 0;
-            qsound_.generate(l, r);
-            audio_.push_back(l);
-            audio_.push_back(r);
-        }
+        runQsoundLine();
     }
     if (z80_->cyc > 1'000'000'000UL) {
         z80_->cyc -= 900'000'000UL;
