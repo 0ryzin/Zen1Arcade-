@@ -4,9 +4,11 @@
 // 2006-2026 Jean-Philip Desjardins). Built inside the Play! CMake project
 // (machines/sys256/core/CMakeLists.txt).
 //
-// Timing: the core runs on its own thread. At each vertical blank it waits
-// until Zen1 asks for the next frame, so one runFrame() is one emulated frame
-// and Zen1's own frame pacing, pause and fast-forward apply. Video: Play!'s
+// Timing: the core runs on its own thread, one frame ahead of what Zen1 shows. At each
+// vertical blank it files that frame's sound and (once the graphics thread has drawn it)
+// picture, and waits if it is already far enough ahead. One runFrame() takes one finished
+// frame, so Zen1's own pacing, pause and fast-forward apply, and a frame that takes longer
+// than usual is covered by the one in hand instead of being a stutter. Video: Play!'s
 // OpenGL ES GS renderer on an offscreen EGL surface, read back every flip.
 // Audio: the SPU2 output (44.1 kHz stereo) goes to Zen1's mixer.
 #include "sys256_core.hpp"
@@ -29,6 +31,7 @@
 #include <EGL/eglext.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -36,8 +39,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <future>
 #include <iterator>
+#include <memory>
 #include <mutex>
 #include <stdexcept>
 #include <vector>
@@ -111,7 +116,10 @@ std::string eglOpen(int w, int h, bool makeCurrent, EGLDisplay& display, EGLSurf
 
 class HeadlessGs : public CGSH_OpenGL {
 public:
-    HeadlessGs(int w, int h) : w_(w), h_(h), pixels_(static_cast<size_t>(w) * h, 0xff000000u) {
+    using Picture = std::shared_ptr<const std::vector<std::uint32_t>>;
+
+    HeadlessGs(int w, int h)
+        : w_(w), h_(h), pixels_(std::make_shared<std::vector<std::uint32_t>>(static_cast<size_t>(w) * h, 0xff000000u)) {
         pboFailed_ = std::getenv("ZEN1_PLAY_SYNC_READBACK") != nullptr;  // diagnostics: the old waiting copy
     }
 
@@ -143,7 +151,7 @@ public:
     }
 
     void PresentBackbuffer() override {
-        const size_t bytes = pixels_.size() * 4;
+        const size_t bytes = static_cast<size_t>(w_) * h_ * 4;
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         // Asynchronous read-back: this frame is copied into one pixel buffer while the previous
         // frame's copy is read from the other, so the CPU does not wait for the GPU to finish
@@ -178,30 +186,24 @@ public:
             src = readback_.data();
         }
         if (src) {
-            std::lock_guard<std::mutex> lk(m_);
+            auto fresh = std::make_shared<std::vector<std::uint32_t>>(static_cast<size_t>(w_) * h_);
             for (int y = 0; y < h_; ++y) {  // GL rows are bottom-up
                 const unsigned char* row = &src[static_cast<size_t>(h_ - 1 - y) * w_ * 4];
-                std::uint32_t* dst = &pixels_[static_cast<size_t>(y) * w_];
+                std::uint32_t* dst = &(*fresh)[static_cast<size_t>(y) * w_];
                 for (int x = 0; x < w_; ++x, row += 4)
                     dst[x] = 0xff000000u | (std::uint32_t(row[0]) << 16) | (std::uint32_t(row[1]) << 8) | row[2];
             }
-        }
-        {
-            std::lock_guard<std::mutex> lk(m_);
-            ++flips_;
+            pixels_ = std::move(fresh);
         }
         if (!pboFailed_ && src) glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         eglSwapBuffers(display_, surface_);
     }
 
-    void copyTo(std::vector<std::uint32_t>& out) {
-        std::lock_guard<std::mutex> lk(m_);
-        out = pixels_;
-    }
-    long flips() {
-        std::lock_guard<std::mutex> lk(m_);
-        return flips_;
+    // Core thread: once everything drawn so far is done, hands over the picture as it is then
+    // (on the graphics thread).
+    void whenDrawn(std::function<void(Picture)> fn) {
+        SendGSCall([this, fn = std::move(fn)] { fn(pixels_); });
     }
     const std::string& renderer() const { return renderer_; }
 
@@ -215,9 +217,7 @@ private:
     int pboIndex_ = 0;
     long pboFrames_ = 0;
     bool pboFailed_ = false;
-    std::mutex m_;
-    std::vector<std::uint32_t> pixels_;
-    long flips_ = 0;
+    Picture pixels_;  // graphics thread only
     std::string renderer_;
 };
 
@@ -336,7 +336,9 @@ class Sys256Machine : public emu::Machine {
 public:
     explicit Sys256Machine(const CoreConfig& cfg)
         : cfg_(cfg), translators_{emu::ps2::Translator(cfg.pads[0]), emu::ps2::Translator(cfg.pads[1])} {
-        frame_.assign(static_cast<size_t>(cfg.width) * cfg.height, 0xff000000u);
+        picture_ = std::make_shared<std::vector<std::uint32_t>>(static_cast<size_t>(cfg.width) * cfg.height, 0xff000000u);
+        hz_ = cfg.refreshHz;
+        if (const char* e = std::getenv("ZEN1_PLAY_AHEAD")) ahead_ = std::clamp(std::atoi(e), 0, kSlots - 2);  // diagnostics
         {   // Fail here, with the reason, if the graphics cannot work: this is the calling thread, so
             // createCore reports it and the engine exits normally instead of aborting on the GS thread.
             EGLDisplay d; EGLSurface su; EGLContext cx;
@@ -409,7 +411,7 @@ public:
         v.width = cfg_.width;
         v.height = cfg_.height;
         v.aspect = 4.0 / 3.0;
-        v.refreshHz = cfg_.refreshHz;
+        v.refreshHz = hz_;  // the game can change it: PAL discs often offer a 60 Hz mode
         return v;
     }
     int audioSampleRate() const override { return 44100; }
@@ -424,7 +426,7 @@ public:
         {
             std::lock_guard<std::mutex> lk(gate_);
             stopping_ = false;
-            allowed_ = done_;
+            shown_ = done_;
         }
         boot();
     }
@@ -440,17 +442,21 @@ public:
 
     void runFrame() override {
         std::unique_lock<std::mutex> lk(gate_);
-        allowed_ = std::min(allowed_ + 1, done_ + 2);  // never let a backlog build up
-        gateCv_.notify_all();
-        // Wait for the core to reach the next vertical blank (a slow frame, such
-        // as a loading pause, shows the previous picture instead of stalling Zen1).
-        if (!gateCv_.wait_for(lk, std::chrono::milliseconds(200), [this] { return done_ >= allowed_ || stopping_; }))
-            ++lateFrames_;  // the core spent over 200 ms on this frame: no picture or sound for it
+        // Wait for the next frame, sound and picture (a very slow one, such as a loading
+        // pause, shows the previous picture instead of stalling Zen1).
+        if (!gateCv_.wait_for(lk, std::chrono::milliseconds(200), [this] { return drawn_ > shown_ || stopping_; }))
+            ++lateFrames_;
+        if (drawn_ <= shown_) return;
+        ++shown_;
+        auto& slot = slots_[static_cast<size_t>(shown_ % kSlots)];
+        picture_ = std::move(slot.picture);
+        audio_.insert(audio_.end(), slot.audio.begin(), slot.audio.end());
+        slot.audio.clear();
         lk.unlock();
-        if (gs_) gs_->copyTo(frame_);
+        gateCv_.notify_all();
     }
 
-    const std::uint32_t* frame() const override { return frame_.data(); }
+    const std::uint32_t* frame() const override { return picture_->data(); }
 
     // Save states (PS2 disc mode): Play!'s own state format, through a file it writes on its
     // emulation thread. That thread is held at a vertical blank, so the request is queued and the
@@ -482,7 +488,8 @@ public:
     }
 
     void takeAudio(std::vector<std::int16_t>& out) override {
-        if (sound_) sound_->take(out);
+        out.insert(out.end(), audio_.begin(), audio_.end());
+        audio_.clear();
     }
 
 private:
@@ -522,7 +529,7 @@ private:
         for (int i = 0; i < 50; ++i) {
             {
                 std::lock_guard<std::mutex> lk(gate_);
-                allowed_ = std::max(allowed_, done_ + 1);
+                shown_ = done_;  // frames in hand are dropped: they are from before the state
             }
             gateCv_.notify_all();
             if (f.wait_for(std::chrono::milliseconds(100)) == std::future_status::ready) return true;
@@ -531,10 +538,25 @@ private:
     }
 
     void onVblank() {
+        hz_ = static_cast<double>(gs_->GetCrtFrameRate());
+        long n = 0;
+        {
+            std::lock_guard<std::mutex> lk(gate_);
+            n = ++done_;
+            auto& slot = slots_[static_cast<size_t>(n % kSlots)];
+            slot.audio.clear();
+            if (sound_) sound_->take(slot.audio);
+        }
+        gs_->whenDrawn([this, n](HeadlessGs::Picture p) {
+            {
+                std::lock_guard<std::mutex> lk(gate_);
+                slots_[static_cast<size_t>(n % kSlots)].picture = std::move(p);
+                drawn_ = n;
+            }
+            gateCv_.notify_all();
+        });
         std::unique_lock<std::mutex> lk(gate_);
-        ++done_;
-        gateCv_.notify_all();
-        gateCv_.wait(lk, [this] { return allowed_ > done_ || stopping_; });
+        gateCv_.wait(lk, [this] { return done_ - shown_ <= ahead_ || stopping_; });
     }
 
     CoreConfig cfg_;
@@ -544,10 +566,22 @@ private:
     CabinetPad* pad_ = nullptr;    // owned by the VM
     SoundSink* sound_ = nullptr;   // owned by the VM
     CPS2VM::NewFrameEvent::Connection frameConn_;
-    std::vector<std::uint32_t> frame_;
+    HeadlessGs::Picture picture_;       // being shown
+    std::vector<std::int16_t> audio_;   // of the frames taken since takeAudio
+    std::atomic<double> hz_{59.94};
+
+    // Finished frames by number, a small ring. done_: emulated; drawn_: picture ready too;
+    // shown_: taken by Zen1. The core stops when it is more than ahead_ frames past shown_.
+    static constexpr int kSlots = 8;
+    struct Slot {
+        HeadlessGs::Picture picture;
+        std::vector<std::int16_t> audio;
+    };
+    std::array<Slot, kSlots> slots_;
     std::mutex gate_;
     std::condition_variable gateCv_;
-    long allowed_ = 0, done_ = 0;
+    long done_ = 0, drawn_ = 0, shown_ = 0;
+    int ahead_ = 1;
     bool stopping_ = false;
     long lateFrames_ = 0;
 };

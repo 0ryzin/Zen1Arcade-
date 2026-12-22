@@ -26,6 +26,11 @@ if(ZEN1_GL_LIBS)
 endif()
 
 add_subdirectory(${PLAY_SRC}/Source ${CMAKE_CURRENT_BINARY_DIR}/Source)
+# Play!'s known fixes per PS2 game (rounding, idle loops, patches), compiled in.
+file(READ ${PLAY_SRC}/GameConfig.xml gameconfig_xml)
+file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/generated/zen1_gameconfig.inc CONTENT "R\"ZEN1XML(${gameconfig_xml})ZEN1XML\"\n")
+target_include_directories(PlayCore PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_compile_definitions(PlayCore PRIVATE ZEN1_EMBEDDED_GAMECONFIG)
 if(NOT TARGET nlohmann_json)
     add_subdirectory(${PLAY_SRC}/deps/Dependencies/nlohmann_json ${CMAKE_CURRENT_BINARY_DIR}/nlohmann_json EXCLUDE_FROM_ALL)
 endif()

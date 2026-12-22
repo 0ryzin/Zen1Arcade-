@@ -267,7 +267,16 @@ public:
         const int target = bytesPerSec_ * 60 / 1000;  // 60 ms
         int queued = SDL_GetAudioStreamQueued(stream_);
         ++pushes_;
-        if (pushes_ > 30 && queued == 0) ++underruns_;  // the device ran dry: a gap in the sound
+        if (pushes_ > 30 && queued < bytesPerSec_ * 3 / 1000) {
+            // The device ran dry: a gap in the sound (SDL keeps a few samples back for its resampler,
+            // so "dry" is never exactly 0). Going on with an empty queue would make a tiny
+            // gap at every small delay after it (crackling) until the rate correction had slowly
+            // filled the queue again, so the cushion is put back at once: one short pause instead.
+            ++underruns_;
+            silence_.assign(static_cast<size_t>(target) * 3 / 4 / sizeof(std::int16_t) & ~size_t{1}, 0);
+            SDL_PutAudioStreamData(stream_, silence_.data(), static_cast<int>(silence_.size() * sizeof(std::int16_t)));
+            queued = static_cast<int>(silence_.size() * sizeof(std::int16_t));
+        }
         if (queued > target * 5) {  // after a stall: drop the backlog instead of lagging
             SDL_ClearAudioStream(stream_);
             queued = 0;
@@ -304,6 +313,7 @@ public:
 
 private:
     long pushes_ = 0, underruns_ = 0, drops_ = 0;
+    std::vector<std::int16_t> silence_;
     double ratioMin_ = 10, ratioMax_ = 0;
     SDL_AudioStream* stream_ = nullptr;
     int bytesPerSec_ = 0;
@@ -826,8 +836,19 @@ int main(int argc, char** argv) {
 
         avgFrameNs = avgFrameNs * 0.95 + static_cast<double>(now - last) * 0.05;
         last = now;
-        // Every 2 s: does the display really pace one frame per refresh, and
-        // has the machine measured a more exact frame rate?
+        // The machine's rate can change while it runs (a PAL PlayStation 2 game switched to its 60 Hz
+        // mode, or a more exact measurement). At the old rate the game would run slow and its sound
+        // would fall short all the time, so follow it at once.
+        if (machine) {
+            const double hz = machine->video().refreshHz;
+            if (hz > 1.0 && std::abs(hz - gameHz) / gameHz > 0.0005) {
+                log::info("sync: the machine runs at " + std::to_string(hz) + " Hz");
+                gameHz = hz;
+                setPacing();
+                accumulator = 0;
+            }
+        }
+        // Every 2 s: does the display really pace one frame per refresh?
         if (!pacingCheckNs) {
             pacingCheckNs = now;
             pacingCheckFrames = static_cast<long long>(presented);
@@ -842,14 +863,6 @@ int main(int argc, char** argv) {
                           " frames/s on a " + std::to_string(displayHz) + " Hz display): pacing by the clock");
                 vsyncPaces = false;
                 change = true;
-            }
-            if (machine) {
-                const double hz = machine->video().refreshHz;
-                if (hz > 1.0 && std::abs(hz - gameHz) / gameHz > 0.0005) {
-                    log::info("sync: the machine runs at " + std::to_string(hz) + " Hz");
-                    gameHz = hz;
-                    change = true;
-                }
             }
             if (change) {
                 setPacing();

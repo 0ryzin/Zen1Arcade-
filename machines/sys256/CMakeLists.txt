@@ -47,14 +47,15 @@ ExternalProject_Add(sys256_core_ext
     BUILD_COMMAND ${CMAKE_COMMAND} --build ${CORE_BIN} --target zen1_sys256_core
     INSTALL_COMMAND ""
     BUILD_ALWAYS ON
-    BUILD_BYPRODUCTS ${CORE_BIN}/libzen1_sys256_core.a)
+    # All of them, so a change in Play! alone is merged again too.
+    BUILD_BYPRODUCTS ${CORE_BIN}/libzen1_sys256_core.a ${CORE_BIN}/Source/libPlayCore.a ${CORE_BIN}/gs/GSH_OpenGL/libgsh_opengl.a)
 
 set(isolated ${CMAKE_CURRENT_BINARY_DIR}/zen1_sys256.o)
 add_custom_command(
     OUTPUT ${isolated}
     COMMAND ${CMAKE_COMMAND} -DBIN=${CORE_BIN} -DOUT=${isolated} -DLD=${CMAKE_LINKER} -DOBJCOPY=${CMAKE_OBJCOPY}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/merge_core.cmake
-    DEPENDS sys256_core_ext ${CORE_BIN}/libzen1_sys256_core.a ${CMAKE_CURRENT_SOURCE_DIR}/merge_core.cmake
+    DEPENDS sys256_core_ext ${CORE_BIN}/libzen1_sys256_core.a ${CORE_BIN}/Source/libPlayCore.a ${CORE_BIN}/gs/GSH_OpenGL/libgsh_opengl.a ${CMAKE_CURRENT_SOURCE_DIR}/merge_core.cmake
     COMMENT "Isolating the System 256 core")
 add_custom_target(sys256_isolated DEPENDS ${isolated})
 

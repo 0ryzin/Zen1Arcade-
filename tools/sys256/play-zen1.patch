@@ -1,3 +1,28 @@
+diff --git a/Source/GameConfig.cpp b/Source/GameConfig.cpp
+index 0bf094b..ace6ab6 100644
+--- a/Source/GameConfig.cpp
++++ b/Source/GameConfig.cpp
+@@ -4,6 +4,7 @@
+ #include "xml/FilteringNodeIterator.h"
+ #include "PathUtils.h"
+ #include "StdStreamUtils.h"
++#include "PtrStream.h"
+ #ifdef __ANDROID__
+ #include "android/AssetStream.h"
+ #endif
+@@ -41,6 +42,12 @@ void CGameConfig::ApplyGameConfig(CPS2VM& virtualMachine)
+ 	{
+ #ifdef __ANDROID__
+ 		Framework::Android::CAssetStream inputStream(GAMECONFIG_FILENAME);
++#elif defined(ZEN1_EMBEDDED_GAMECONFIG)
++		//Zen1: Play!'s known fixes per game, built in (there is no resources folder to read it from)
++		static const char gameConfig[] =
++#include "zen1_gameconfig.inc"
++		    ;
++		Framework::CPtrStream inputStream(gameConfig, sizeof(gameConfig) - 1);
+ #else
+ 		auto gameConfigPath = Framework::PathUtils::GetAppResourcesPath() / GAMECONFIG_FILENAME;
+ 		Framework::CStdStream inputStream(Framework::CreateInputStdStream(gameConfigPath.native()));
 diff --git a/Source/discimages/ChdCdImageStream.cpp b/Source/discimages/ChdCdImageStream.cpp
 index 4e1e07f..753fa92 100644
 --- a/Source/discimages/ChdCdImageStream.cpp
@@ -17,10 +42,205 @@ index 4e1e07f..753fa92 100644
  	{
  		//No interesting metadata found, assuming MODE1 CD
 diff --git a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
-index 7eb9460..af062ed 100644
+index 7eb9460..09b5078 100644
 --- a/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
 +++ b/Source/gs/GSH_OpenGL/GSH_OpenGL.cpp
-@@ -976,10 +976,14 @@ void CGSH_OpenGL::SetupFramebuffer(uint64 frameReg, uint64 zbufReg, uint64 sciss
+@@ -8,6 +8,11 @@
+ #include "../GsTransferRange.h"
+ #include "GSH_OpenGL.h"
+ 
++#if defined(__linux__) && defined(GLES_COMPATIBILITY)
++#include <EGL/egl.h>
++#define ZEN1_HAS_EGL
++#endif
++
+ #ifdef USE_DUALSOURCE_BLENDING
+ //Dual source blending constants
+ #define BLEND_SRC_ALPHA GL_SRC1_ALPHA
+@@ -102,10 +107,8 @@ void CGSH_OpenGL::ReleaseImpl()
+ 	m_copyToFbTexture.Reset();
+ 	m_copyToFbVertexBuffer.Reset();
+ 	m_copyToFbVertexArray.Reset();
+-	m_primBuffer.Reset();
++	ReleaseStreamBuffer();
+ 	m_primVertexArray.Reset();
+-	m_vertexParamsBuffer.Reset();
+-	m_fragmentParamsBuffer.Reset();
+ }
+ 
+ void CGSH_OpenGL::ResetImpl()
+@@ -298,12 +301,9 @@ void CGSH_OpenGL::InitializeRC()
+ 	m_copyToFbSrcPositionUniform = glGetUniformLocation(*m_copyToFbProgram, "g_srcPosition");
+ 	m_copyToFbSrcSizeUniform = glGetUniformLocation(*m_copyToFbProgram, "g_srcSize");
+ 
+-	m_primBuffer = Framework::OpenGl::CBuffer::Create();
++	CreateStreamBuffer();
+ 	m_primVertexArray = GeneratePrimVertexArray();
+ 
+-	m_vertexParamsBuffer = GenerateUniformBlockBuffer(sizeof(VERTEXPARAMS));
+-	m_fragmentParamsBuffer = GenerateUniformBlockBuffer(sizeof(FRAGMENTPARAMS));
+-
+ 	PresentBackbuffer();
+ 
+ 	CHECKGLERROR();
+@@ -324,6 +324,10 @@ void CGSH_OpenGL::CheckExtensions()
+ 		{
+ 			m_hasFramebufferFetchDepthExtension = true;
+ 		}
++		else if(!strcmp(extensionName, "GL_EXT_buffer_storage"))
++		{
++			m_hasBufferStorageExtension = true;
++		}
+ 	}
+ }
+ 
+@@ -457,15 +461,140 @@ Framework::OpenGl::CVertexArray CGSH_OpenGL::GeneratePrimVertexArray()
+ 	return vertexArray;
+ }
+ 
+-Framework::OpenGl::CBuffer CGSH_OpenGL::GenerateUniformBlockBuffer(size_t blockSize)
++void CGSH_OpenGL::CreateStreamBuffer()
+ {
+-	auto uniformBlockBuffer = Framework::OpenGl::CBuffer::Create();
++	m_primBuffer = Framework::OpenGl::CBuffer::Create();
++	m_streamOffset = 0;
++	m_streamPersistent = nullptr;
++	m_streamedParamsValid = false;
++
++	glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &m_uniformAlignment);
++	m_uniformAlignment = std::max<GLint>(m_uniformAlignment, sizeof(PRIM_VERTEX));
++
++	glBindBuffer(GL_ARRAY_BUFFER, m_primBuffer);
+ 
+-	glBindBuffer(GL_UNIFORM_BUFFER, uniformBlockBuffer);
+-	glBufferData(GL_UNIFORM_BUFFER, blockSize, nullptr, GL_STREAM_DRAW);
++#ifdef ZEN1_HAS_EGL
++	if(m_hasBufferStorageExtension)
++	{
++		//Mapped once for good, no driver call at all to stream data
++		typedef void(GL_APIENTRY * BUFFERSTORAGEPROC)(GLenum, GLsizeiptr, const void*, GLbitfield);
++		static const GLbitfield flags = GL_MAP_WRITE_BIT | 0x0040 /*PERSISTENT*/ | 0x0080 /*COHERENT*/;
++		if(auto bufferStorage = reinterpret_cast<BUFFERSTORAGEPROC>(eglGetProcAddress("glBufferStorageEXT")))
++		{
++			bufferStorage(GL_ARRAY_BUFFER, STREAM_BUFFER_SIZE, nullptr, flags);
++			m_streamPersistent = reinterpret_cast<uint8*>(glMapBufferRange(GL_ARRAY_BUFFER, 0, STREAM_BUFFER_SIZE, flags));
++			if(!m_streamPersistent)
++			{
++				//The storage can't be changed anymore, start over with a normal buffer
++				while(glGetError() != GL_NO_ERROR)
++				{
++				}
++				m_primBuffer = Framework::OpenGl::CBuffer::Create();
++				glBindBuffer(GL_ARRAY_BUFFER, m_primBuffer);
++			}
++		}
++	}
++#endif
++	if(!m_streamPersistent)
++	{
++		glBufferData(GL_ARRAY_BUFFER, STREAM_BUFFER_SIZE, nullptr, GL_STREAM_DRAW);
++	}
+ 	CHECKGLERROR();
++}
+ 
+-	return uniformBlockBuffer;
++void CGSH_OpenGL::ReleaseStreamBuffer()
++{
++	for(auto& fence : m_streamFences)
++	{
++		if(fence) glDeleteSync(fence);
++		fence = nullptr;
++	}
++	if(m_streamPersistent)
++	{
++		glBindBuffer(GL_ARRAY_BUFFER, m_primBuffer);
++		glUnmapBuffer(GL_ARRAY_BUFFER);
++		m_streamPersistent = nullptr;
++	}
++	m_primBuffer.Reset();
++}
++
++//Returns the offset of 'size' free contiguous bytes in the ring buffer
++uint32 CGSH_OpenGL::StreamReserve(uint32 size)
++{
++	assert(size <= STREAM_REGION_SIZE);
++	uint32 offset = (m_streamOffset + m_uniformAlignment - 1) / m_uniformAlignment * m_uniformAlignment;
++	uint32 region = m_streamOffset / STREAM_REGION_SIZE;
++	if((offset + size) > ((region + 1) * STREAM_REGION_SIZE))
++	{
++		//This region is full: mark it, and move to the next one once the GPU has finished reading it
++		if(m_streamFences[region]) glDeleteSync(m_streamFences[region]);
++		m_streamFences[region] = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++		region = (region + 1) % STREAM_REGION_COUNT;
++		if(m_streamFences[region])
++		{
++			while(1)
++			{
++				auto result = glClientWaitSync(m_streamFences[region], GL_SYNC_FLUSH_COMMANDS_BIT, 1000000000ULL);
++				if(result != GL_TIMEOUT_EXPIRED) break;
++			}
++			glDeleteSync(m_streamFences[region]);
++			m_streamFences[region] = nullptr;
++		}
++		offset = region * STREAM_REGION_SIZE;
++		//The parameters in use may live in the region that's about to be written over
++		m_streamedParamsValid = false;
++	}
++	//Never leave the offset at the very end: it would name the next region
++	m_streamOffset = std::min<uint32>(offset + size, ((region + 1) * STREAM_REGION_SIZE) - 1);
++	return offset;
++}
++
++//Writes the shader parameters (if they changed) and the vertices to the ring buffer in one piece,
++//returns the index of the first vertex
++uint32 CGSH_OpenGL::StreamVertices(const PRIM_VERTEX* vertices, uint32 count)
++{
++	auto align = [this](uint32 size) { return (size + m_uniformAlignment - 1) / m_uniformAlignment * m_uniformAlignment; };
++	const uint32 vertexDataSize = sizeof(PRIM_VERTEX) * count;
++	const uint32 offset = StreamReserve(align(sizeof(VERTEXPARAMS)) + align(sizeof(FRAGMENTPARAMS)) + vertexDataSize);
++
++	const bool newVertexParams = !m_streamedParamsValid || memcmp(&m_streamedVertexParams, &m_vertexParams, sizeof(VERTEXPARAMS));
++	const bool newFragmentParams = !m_streamedParamsValid || memcmp(&m_streamedFragmentParams, &m_fragmentParams, sizeof(FRAGMENTPARAMS));
++	const uint32 vertexParamsSize = newVertexParams ? align(sizeof(VERTEXPARAMS)) : 0;
++	const uint32 fragmentParamsSize = newFragmentParams ? align(sizeof(FRAGMENTPARAMS)) : 0;
++	const uint32 totalSize = vertexParamsSize + fragmentParamsSize + vertexDataSize;
++	m_streamOffset = std::min<uint32>(offset + totalSize, ((offset / STREAM_REGION_SIZE) + 1) * STREAM_REGION_SIZE - 1);
++
++	uint8* stream = nullptr;
++	if(m_streamPersistent)
++	{
++		stream = m_streamPersistent + offset;
++	}
++	else
++	{
++		glBindBuffer(GL_ARRAY_BUFFER, m_primBuffer);
++		stream = reinterpret_cast<uint8*>(glMapBufferRange(GL_ARRAY_BUFFER, offset, totalSize,
++		                                                   GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT | GL_MAP_INVALIDATE_RANGE_BIT));
++	}
++	if(stream)
++	{
++		if(newVertexParams) memcpy(stream, &m_vertexParams, sizeof(VERTEXPARAMS));
++		if(newFragmentParams) memcpy(stream + vertexParamsSize, &m_fragmentParams, sizeof(FRAGMENTPARAMS));
++		memcpy(stream + vertexParamsSize + fragmentParamsSize, vertices, vertexDataSize);
++		if(!m_streamPersistent) glUnmapBuffer(GL_ARRAY_BUFFER);
++	}
++
++	if(newVertexParams)
++	{
++		glBindBufferRange(GL_UNIFORM_BUFFER, 0, m_primBuffer, offset, sizeof(VERTEXPARAMS));
++		m_streamedVertexParams = m_vertexParams;
++	}
++	if(newFragmentParams)
++	{
++		glBindBufferRange(GL_UNIFORM_BUFFER, 1, m_primBuffer, offset + vertexParamsSize, sizeof(FRAGMENTPARAMS));
++		m_streamedFragmentParams = m_fragmentParams;
++	}
++	m_streamedParamsValid = true;
++	return (offset + vertexParamsSize + fragmentParamsSize) / sizeof(PRIM_VERTEX);
+ }
+ 
+ void CGSH_OpenGL::MakeLinearZOrtho(float* matrix, float left, float right, float bottom, float top)
+@@ -976,10 +1105,14 @@ void CGSH_OpenGL::SetupFramebuffer(uint64 frameReg, uint64 zbufReg, uint64 sciss
  	auto scissor = make_convertible<SCISSOR>(scissorReg);
  	auto test = make_convertible<TEST>(testReg);
  
@@ -39,6 +259,303 @@ index 7eb9460..af062ed 100644
  
  	//Don't write to alpha in PSMCT24
  	if(frame.nPsm == PSMCT24)
+@@ -1034,8 +1167,16 @@ void CGSH_OpenGL::SetupFramebuffer(uint64 frameReg, uint64 zbufReg, uint64 sciss
+ 
+ 	glBindFramebuffer(GL_FRAMEBUFFER, framebuffer->m_framebuffer);
+ 
+-	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthbuffer->m_depthBuffer);
+-	CHECKGLERROR();
++	//Zen1: attaching (and selecting the draw buffer) makes the driver check the framebuffer again,
++	//do it only when something changes
++	if(framebuffer->m_attachedDepthBuffer != static_cast<GLuint>(depthbuffer->m_depthBuffer))
++	{
++		glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthbuffer->m_depthBuffer);
++		GLenum drawBufferId = GL_COLOR_ATTACHMENT0;
++		glDrawBuffers(1, &drawBufferId);
++		CHECKGLERROR();
++		framebuffer->m_attachedDepthBuffer = depthbuffer->m_depthBuffer;
++	}
+ 
+ 	assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE);
+ 
+@@ -1046,12 +1187,6 @@ void CGSH_OpenGL::SetupFramebuffer(uint64 frameReg, uint64 zbufReg, uint64 sciss
+ 	//to resolve samples at some point if multisampling is enabled
+ 	framebuffer->m_resolveNeeded = true;
+ 
+-	{
+-		GLenum drawBufferId = GL_COLOR_ATTACHMENT0;
+-		glDrawBuffers(1, &drawBufferId);
+-		CHECKGLERROR();
+-	}
+-
+ 	m_renderState.viewportWidth = framebuffer->m_width;
+ 	m_renderState.viewportHeight = framebuffer->m_height;
+ 	m_validGlState &= ~GLSTATE_VIEWPORT;
+@@ -1724,22 +1859,6 @@ void CGSH_OpenGL::FlushVertexBuffer()
+ 
+ void CGSH_OpenGL::DoRenderPass()
+ {
+-	if((m_validGlState & GLSTATE_VERTEX_PARAMS) == 0)
+-	{
+-		glBindBuffer(GL_UNIFORM_BUFFER, m_vertexParamsBuffer);
+-		glBufferData(GL_UNIFORM_BUFFER, sizeof(VERTEXPARAMS), &m_vertexParams, GL_STREAM_DRAW);
+-		CHECKGLERROR();
+-		m_validGlState |= GLSTATE_VERTEX_PARAMS;
+-	}
+-
+-	if((m_validGlState & GLSTATE_FRAGMENT_PARAMS) == 0)
+-	{
+-		glBindBuffer(GL_UNIFORM_BUFFER, m_fragmentParamsBuffer);
+-		glBufferData(GL_UNIFORM_BUFFER, sizeof(FRAGMENTPARAMS), &m_fragmentParams, GL_STREAM_DRAW);
+-		CHECKGLERROR();
+-		m_validGlState |= GLSTATE_FRAGMENT_PARAMS;
+-	}
+-
+ 	if((m_validGlState & GLSTATE_PROGRAM) == 0)
+ 	{
+ 		glUseProgram(m_renderState.shaderHandle);
+@@ -1812,12 +1931,6 @@ void CGSH_OpenGL::DoRenderPass()
+ 		m_validGlState |= GLSTATE_FRAMEBUFFER;
+ 	}
+ 
+-	glBindBufferBase(GL_UNIFORM_BUFFER, 0, m_vertexParamsBuffer);
+-	glBindBufferBase(GL_UNIFORM_BUFFER, 1, m_fragmentParamsBuffer);
+-
+-	glBindBuffer(GL_ARRAY_BUFFER, m_primBuffer);
+-	glBufferData(GL_ARRAY_BUFFER, sizeof(PRIM_VERTEX) * m_vertexBuffer.size(), m_vertexBuffer.data(), GL_STREAM_DRAW);
+-
+ 	glBindVertexArray(m_primVertexArray);
+ 
+ 	GLenum primitiveMode = GL_NONE;
+@@ -1841,7 +1954,15 @@ void CGSH_OpenGL::DoRenderPass()
+ 		break;
+ 	}
+ 
+-	glDrawArrays(primitiveMode, 0, m_vertexBuffer.size());
++	//Zen1: a multiple of 6 vertices, so points, lines and triangles are never cut in two
++	static const uint32 maxVertices = ((STREAM_REGION_SIZE / sizeof(PRIM_VERTEX)) - 0x1000) / 6 * 6;
++	for(uint32 start = 0; start < m_vertexBuffer.size(); start += maxVertices)
++	{
++		uint32 count = std::min<uint32>(m_vertexBuffer.size() - start, maxVertices);
++		uint32 firstVertex = StreamVertices(m_vertexBuffer.data() + start, count);
++		glDrawArrays(primitiveMode, firstVertex, count);
++	}
++	m_validGlState |= GLSTATE_VERTEX_PARAMS | GLSTATE_FRAGMENT_PARAMS;
+ 
+ 	m_drawCallCount++;
+ }
+@@ -1872,6 +1993,10 @@ void CGSH_OpenGL::DrawToDepth(unsigned int primitiveType, uint64 primReg)
+ 	auto depthbuffer = FindDepthbuffer(zbufWrite, frame);
+ 	assert(depthbuffer);
+ 
++	for(const auto& framebuffer : m_framebuffers)
++	{
++		framebuffer->m_attachedDepthBuffer = 0; //attached below, behind SetupFramebuffer's back
++	}
+ 	glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, depthbuffer->m_depthBuffer);
+ 	CHECKGLERROR();
+ 
+diff --git a/Source/gs/GSH_OpenGL/GSH_OpenGL.h b/Source/gs/GSH_OpenGL/GSH_OpenGL.h
+index 290deb7..6b80a64 100644
+--- a/Source/gs/GSH_OpenGL/GSH_OpenGL.h
++++ b/Source/gs/GSH_OpenGL/GSH_OpenGL.h
+@@ -242,6 +242,9 @@ private:
+ 		Framework::OpenGl::CFramebuffer m_framebuffer;
+ 		Framework::OpenGl::CTexture m_texture;
+ 
++		//Zen1: depth buffer attached now, so it isn't attached again at every state change
++		GLuint m_attachedDepthBuffer = 0;
++
+ 		Framework::OpenGl::CFramebuffer m_resolveFramebuffer;
+ 		bool m_resolveNeeded = false;
+ 		Framework::OpenGl::CRenderbuffer m_colorBufferMs;
+@@ -338,7 +341,6 @@ private:
+ 	Framework::OpenGl::CVertexArray GenerateCopyToFbVertexArray();
+ 
+ 	Framework::OpenGl::CVertexArray GeneratePrimVertexArray();
+-	Framework::OpenGl::CBuffer GenerateUniformBlockBuffer(size_t);
+ 
+ 	void Prim_Point();
+ 	void Prim_Line();
+@@ -471,12 +473,32 @@ private:
+ 	uint32 m_validGlState = 0;
+ 	VERTEXPARAMS m_vertexParams;
+ 	FRAGMENTPARAMS m_fragmentParams;
+-	Framework::OpenGl::CBuffer m_vertexParamsBuffer;
+-	Framework::OpenGl::CBuffer m_fragmentParamsBuffer;
++	//Zen1: vertices and shader parameters are streamed through one ring buffer (m_primBuffer)
++	//instead of three glBufferData calls per draw: a frame of Super Dragon Ball Z made over
++	//3000 of them. A region is only written again once the GPU is done with it (fences).
++	enum
++	{
++		STREAM_REGION_COUNT = 4,
++		STREAM_REGION_SIZE = 0x400000,
++		STREAM_BUFFER_SIZE = STREAM_REGION_COUNT * STREAM_REGION_SIZE,
++	};
++	void CreateStreamBuffer();
++	void ReleaseStreamBuffer();
++	uint32 StreamReserve(uint32);
++	uint32 StreamVertices(const PRIM_VERTEX*, uint32);
++
++	uint8* m_streamPersistent = nullptr;
++	uint32 m_streamOffset = 0;
++	GLsync m_streamFences[STREAM_REGION_COUNT] = {};
++	GLint m_uniformAlignment = 256;
++	VERTEXPARAMS m_streamedVertexParams = {};
++	FRAGMENTPARAMS m_streamedFragmentParams = {};
++	bool m_streamedParamsValid = false;
+ 	VertexBuffer m_vertexBuffer;
+ 
+ 	//If GPU has framebuffer fetch extension, some things will be done
+ 	//within the shader, such alpha blending
+ 	bool m_hasFramebufferFetchExtension = false;
+ 	bool m_hasFramebufferFetchDepthExtension = false;
++	bool m_hasBufferStorageExtension = false;
+ };
+diff --git a/Source/gs/GSHandler.cpp b/Source/gs/GSHandler.cpp
+index 57e58ba..0751ff3 100644
+--- a/Source/gs/GSHandler.cpp
++++ b/Source/gs/GSHandler.cpp
+@@ -85,7 +85,7 @@ CGSHandler::CGSHandler(bool gsThreaded)
+ 	m_transferWriteHandlers[PSMCT24] = &CGSHandler::TransferWriteHandlerPSMCT24;
+ 	m_transferWriteHandlers[PSMCT16] = &CGSHandler::TransferWriteHandlerGeneric<CGsPixelFormats::STORAGEPSMCT16>;
+ 	m_transferWriteHandlers[PSMCT16S] = &CGSHandler::TransferWriteHandlerGeneric<CGsPixelFormats::STORAGEPSMCT16S>;
+-	m_transferWriteHandlers[PSMT8] = &CGSHandler::TransferWriteHandlerGeneric<CGsPixelFormats::STORAGEPSMT8>;
++	m_transferWriteHandlers[PSMT8] = &CGSHandler::TransferWriteHandlerPSMT8;
+ 	m_transferWriteHandlers[PSMT4] = &CGSHandler::TransferWriteHandlerPSMT4;
+ 	m_transferWriteHandlers[PSMT8H] = &CGSHandler::TransferWriteHandlerPSMT8H;
+ 	m_transferWriteHandlers[PSMT4HL] = &CGSHandler::TransferWriteHandlerPSMT4H<24, 0x0F000000>;
+@@ -968,6 +968,118 @@ bool CGSHandler::TransferWriteHandlerInvalid(const void* pData, uint32 nLength)
+ 	return false;
+ }
+ 
++//Zen1: whole 16x16 blocks of a PSMT8 texture at a time. The GS stores each 16x4 column of a block
++//as 64 shuffled bytes; the shuffle comes from the same table the pixel-by-pixel path uses, so both
++//write exactly the same memory. Games stream their textures every frame, which made the
++//pixel-by-pixel path the most expensive function of the GS thread.
++#if defined(__GNUC__) && defined(__x86_64__)
++#define ZEN1_FAST_PSMT8
++#include <immintrin.h>
++
++namespace
++{
++	struct PSMT8_COLUMN_SHUFFLE
++	{
++		//mask[column parity][output vector][input row]
++		alignas(16) uint8 mask[2][4][4][16];
++
++		PSMT8_COLUMN_SHUFFLE()
++		{
++			memset(mask, 0x80, sizeof(mask));
++			const uint32* offsets = CGsPixelFormats::CPixelIndexorPSMT8::GetPageOffsets();
++			for(uint32 column = 0; column < 2; column++)
++			{
++				for(uint32 y = 0; y < 4; y++)
++				{
++					for(uint32 x = 0; x < 16; x++)
++					{
++						uint32 offset = offsets[((column * 4 + y) * CGsPixelFormats::STORAGEPSMT8::PAGEWIDTH) + x] - (column * 64);
++						assert(offset < 64);
++						mask[column][offset / 16][y][offset % 16] = static_cast<uint8>(x);
++					}
++				}
++			}
++		}
++	};
++
++	__attribute__((target("ssse3"))) bool WritePsmt8Block(uint8* dst, const uint8* src, uint32 srcPitch, const PSMT8_COLUMN_SHUFFLE& shuffle)
++	{
++		__m128i difference = _mm_setzero_si128();
++		for(uint32 column = 0; column < 4; column++)
++		{
++			__m128i rows[4];
++			for(uint32 y = 0; y < 4; y++)
++			{
++				rows[y] = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + ((column * 4 + y) * srcPitch)));
++			}
++			for(uint32 v = 0; v < 4; v++)
++			{
++				const auto& masks = shuffle.mask[column & 1][v];
++				__m128i value = _mm_setzero_si128();
++				for(uint32 y = 0; y < 4; y++)
++				{
++					value = _mm_or_si128(value, _mm_shuffle_epi8(rows[y], _mm_load_si128(reinterpret_cast<const __m128i*>(masks[y]))));
++				}
++				auto dstVector = reinterpret_cast<__m128i*>(dst + (column * 64) + (v * 16));
++				difference = _mm_or_si128(difference, _mm_xor_si128(value, _mm_loadu_si128(dstVector)));
++				_mm_storeu_si128(dstVector, value);
++			}
++		}
++		return _mm_movemask_epi8(_mm_cmpeq_epi8(difference, _mm_setzero_si128())) != 0xFFFF;
++	}
++}
++#endif
++
++bool CGSHandler::TransferWriteHandlerPSMT8(const void* data, uint32 length)
++{
++	bool dirty = false;
++	auto src = reinterpret_cast<const uint8*>(data);
++#ifdef ZEN1_FAST_PSMT8
++	static const bool hasSsse3 = __builtin_cpu_supports("ssse3");
++	static const PSMT8_COLUMN_SHUFFLE shuffle;
++	auto trxPos = make_convertible<TRXPOS>(m_nReg[GS_REG_TRXPOS]);
++	auto trxReg = make_convertible<TRXREG>(m_nReg[GS_REG_TRXREG]);
++	auto trxBuf = make_convertible<BITBLTBUF>(m_nReg[GS_REG_BITBLTBUF]);
++	const uint32 width = trxReg.nRRW;
++	if(hasSsse3 && (width != 0) && ((width % 16) == 0) && ((trxPos.nDSAX % 16) == 0) && ((trxPos.nDSAX + width) <= 2048))
++	{
++		//Up to the first row that starts a block
++		uint32 y = m_trxCtx.nRRY + trxPos.nDSAY;
++		uint32 lead = ((16 - (y % 16)) % 16) * width;
++		lead = (lead >= m_trxCtx.nRRX) ? (lead - m_trxCtx.nRRX) : ((16 * width) - m_trxCtx.nRRX);
++		if(lead < length)
++		{
++			if(lead != 0)
++			{
++				dirty |= TransferWriteHandlerGeneric<CGsPixelFormats::STORAGEPSMT8>(src, lead);
++				src += lead;
++				length -= lead;
++			}
++			assert(m_trxCtx.nRRX == 0);
++			CGsPixelFormats::CPixelIndexorPSMT8 indexor(m_pRAM, trxBuf.GetDstPtr(), trxBuf.nDstWidth);
++			while(length >= (16 * width))
++			{
++				y = m_trxCtx.nRRY + trxPos.nDSAY;
++				assert((y % 16) == 0);
++				if((y + 16) > 2048) break;
++				for(uint32 x = 0; x < width; x += 16)
++				{
++					dirty |= WritePsmt8Block(indexor.GetPixelAddress(trxPos.nDSAX + x, y), src + x, width, shuffle);
++				}
++				src += 16 * width;
++				length -= 16 * width;
++				m_trxCtx.nRRY += 16;
++			}
++		}
++	}
++#endif
++	if(length != 0)
++	{
++		dirty |= TransferWriteHandlerGeneric<CGsPixelFormats::STORAGEPSMT8>(src, length);
++	}
++	return dirty;
++}
++
+ template <typename Storage>
+ bool CGSHandler::TransferWriteHandlerGeneric(const void* pData, uint32 nLength)
+ {
+diff --git a/Source/gs/GSHandler.h b/Source/gs/GSHandler.h
+index 66bfe59..c17926a 100644
+--- a/Source/gs/GSHandler.h
++++ b/Source/gs/GSHandler.h
+@@ -1061,6 +1061,7 @@ protected:
+ 	bool TransferWriteHandlerInvalid(const void*, uint32);
+ 	template <typename Storage>
+ 	bool TransferWriteHandlerGeneric(const void*, uint32);
++	bool TransferWriteHandlerPSMT8(const void*, uint32);
+ 	bool TransferWriteHandlerPSMT4(const void*, uint32);
+ 	bool TransferWriteHandlerPSMCT24(const void*, uint32);
+ 	bool TransferWriteHandlerPSMT8H(const void*, uint32);
 diff --git a/Source/iop/namco_sys246/Iop_NamcoSys246.h b/Source/iop/namco_sys246/Iop_NamcoSys246.h
 index 1933015..083857a 100644
 --- a/Source/iop/namco_sys246/Iop_NamcoSys246.h
@@ -59,3 +576,122 @@ index 1933015..083857a 100644
  			enum class JVS_MODE
  			{
  				DEFAULT,
+diff --git a/deps/CodeGen/src/MemoryFunction.cpp b/deps/CodeGen/src/MemoryFunction.cpp
+index 73a3dab..a312863 100644
+--- a/deps/CodeGen/src/MemoryFunction.cpp
++++ b/deps/CodeGen/src/MemoryFunction.cpp
+@@ -80,6 +80,87 @@ EM_JS(emscripten::EM_VAL, WasmCreateModule, (uintptr_t code, uintptr_t size),
+ #error "No API to use for CMemoryFunction"
+ #endif
+ 
++#if defined(MEMFUNC_USE_MMAP) && defined(__linux__) && defined(__x86_64__)
++//Zen1: blocks are packed in shared areas instead of getting one mmap (so at least one 4KB page) each.
++//Most blocks are a few hundred bytes: with every one of them starting at a page boundary they all fought
++//for the same sets of the instruction cache, and each needed its own TLB entry.
++#define MEMFUNC_USE_ARENA
++#include <map>
++#include <mutex>
++#include <vector>
++
++namespace
++{
++	class CCodeArena
++	{
++	public:
++		static CCodeArena& GetInstance()
++		{
++			//Never destroyed: blocks held by static objects can outlive it otherwise
++			static auto instance = new CCodeArena();
++			return *instance;
++		}
++
++		void* Allocate(size_t size)
++		{
++			size = RoundSize(size);
++			std::lock_guard lock(m_mutex);
++			//Reuse a released area of this size, or one that's a bit larger
++			for(auto it = m_free.lower_bound(size); it != m_free.end() && it->first <= (size + size / 4); it = m_free.erase(it))
++			{
++				if(it->second.empty()) continue;
++				void* result = it->second.back();
++				it->second.pop_back();
++				m_sizes[result] = it->first;
++				return result;
++			}
++			if(size > (m_end - m_current))
++			{
++				if((m_end - m_current) >= CELL_SIZE) m_free[m_end - m_current].push_back(reinterpret_cast<void*>(m_current));
++				size_t areaSize = std::max<size_t>(AREA_SIZE, size);
++				void* area = mmap(nullptr, areaSize, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++				if(area == MAP_FAILED)
++				{
++					m_current = m_end = 0;
++					return nullptr;
++				}
++				m_current = reinterpret_cast<uintptr_t>(area);
++				m_end = m_current + areaSize;
++			}
++			void* result = reinterpret_cast<void*>(m_current);
++			m_current += size;
++			m_sizes[result] = size;
++			return result;
++		}
++
++		void Release(void* code)
++		{
++			std::lock_guard lock(m_mutex);
++			auto it = m_sizes.find(code);
++			assert(it != m_sizes.end());
++			if(it == m_sizes.end()) return;
++			m_free[it->second].push_back(code);
++			m_sizes.erase(it);
++		}
++
++	private:
++		static constexpr size_t CELL_SIZE = 0x40;
++		static constexpr size_t AREA_SIZE = 0x400000;
++
++		static size_t RoundSize(size_t size)
++		{
++			return std::max<size_t>((size + CELL_SIZE - 1) / CELL_SIZE * CELL_SIZE, CELL_SIZE);
++		}
++
++		std::mutex m_mutex;
++		uintptr_t m_current = 0;
++		uintptr_t m_end = 0;
++		std::map<size_t, std::vector<void*>> m_free;
++		std::map<void*, size_t> m_sizes;
++	};
++}
++#endif
++
+ CMemoryFunction::CMemoryFunction()
+ : m_code(nullptr)
+ , m_size(0)
+@@ -119,8 +200,14 @@ CMemoryFunction::CMemoryFunction(const void* code, size_t size)
+ 		additionalMapFlags = MEMFUNC_MMAP_ADDITIONAL_FLAGS;
+ 	#endif
+ 	m_size = size;
++#ifdef MEMFUNC_USE_ARENA
++	m_code = CCodeArena::GetInstance().Allocate(size);
++	if(!m_code) abort(); //out of memory, nothing can run
++	(void)additionalMapFlags;
++#else
+ 	m_code = mmap(nullptr, size, PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | additionalMapFlags, -1, 0);
+ 	assert(m_code != MAP_FAILED);
++#endif
+ #ifdef MEMFUNC_MMAP_REQUIRES_JIT_WRITE_PROTECT
+ 	pthread_jit_write_protect_np(false);
+ #endif
+@@ -164,7 +251,11 @@ void CMemoryFunction::Reset()
+ #elif defined(MEMFUNC_USE_MACHVM)
+ 		vm_deallocate(mach_task_self(), reinterpret_cast<vm_address_t>(m_code), m_size);
+ #elif defined(MEMFUNC_USE_MMAP)
++	#ifdef MEMFUNC_USE_ARENA
++		CCodeArena::GetInstance().Release(m_code);
++	#else
+ 		munmap(m_code, m_size);
++	#endif
+ #elif defined(MEMFUNC_USE_WASM)
+ 		WasmDeleteFunction(reinterpret_cast<int>(m_code));
+ #endif
