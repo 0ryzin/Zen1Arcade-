@@ -23,6 +23,7 @@
         <file>qml/ConfirmOverlay.qml</file>
         <file>qml/VolumeOverlay.qml</file>
         <file>qml/ArtworkPage.qml</file>
+        <file>data/cartridge-names.tsv</file>
         <file>fonts/PressStart2P-Regular.ttf</file>
         <file>fonts/VT323-Regular.ttf</file>
         <file>fonts/PixelifySans.ttf</file>

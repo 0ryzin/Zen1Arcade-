@@ -150,6 +150,7 @@ public:
     Q_INVOKABLE void resetGameControls(const QString& set);
     Q_INVOKABLE void gameKeyCaptured(int qtKey, const QString& text);
     // Saved arcade high scores (console games keep theirs in their own saves).
+    QString scoreKey(const QString& set) const;
     Q_INVOKABLE bool hasHighScores(const QString& set) const;
     Q_INVOKABLE void resetHighScores(const QString& set);
     Q_INVOKABLE void resetAllHighScores();
@@ -238,6 +239,7 @@ private:
     QString artKey(const QString& set) const;
     QString artworkRegistryFile() const;
     QString registeredName(const QString& key) const;
+    void nameCartridges();
     bool resolveConsoleNames(const QString& console);
     QHash<QString, std::map<std::uint32_t, std::string>> datCache_;
     std::map<std::string, std::string> arcadeNames_;  // set -> description (libretro-database), once read

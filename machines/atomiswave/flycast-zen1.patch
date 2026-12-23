@@ -1,0 +1,30 @@
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index 1117ca1..ac495c6 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -17,6 +17,7 @@
+ #include <cstdio>
+ #include <cstdarg>
+ #include <math.h>
++#include "hw/flashrom/nvmem.h"
+ #include "types.h"
+ #ifndef _WIN32
+ #include <sys/time.h>
+@@ -2460,6 +2461,8 @@ void *retro_get_memory_data(unsigned type)
+ {
+    if (type == RETRO_MEMORY_SYSTEM_RAM)
+       return &mem_b[0];
++   if (type == RETRO_MEMORY_SAVE_RAM && settings.platform.isAtomiswave())
++      return nvmem::getFlashData();
+    return nullptr;
+ }
+ 
+@@ -2467,6 +2470,8 @@ size_t retro_get_memory_size(unsigned type)
+ {
+    if (type == RETRO_MEMORY_SYSTEM_RAM)
+       return RAM_SIZE;
++   if (type == RETRO_MEMORY_SAVE_RAM && settings.platform.isAtomiswave())
++      return settings.platform.flash_size;
+    return 0;
+ }
+ 

@@ -95,8 +95,8 @@ Item {
               run: function() {
                   confirm.ask("RESET ALL HIGH SCORES?",
                               "This deletes the saved high scores of EVERY game and cannot be undone. "
-                              + "Arcade operator settings kept with them go back to default. "
-                              + "Games, BIOS files, save states, console saves, settings and artwork are not touched.",
+                              + "Games, BIOS files, saves, save states, controls, artwork, collections and the machines' own settings "
+                              + "(coins, difficulty) are not touched.",
                               "RESET ALL", function() { zen1.resetAllHighScores() })
               } },
             { header: "SYSTEM" },

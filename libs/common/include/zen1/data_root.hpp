@@ -41,6 +41,7 @@ struct DataPaths {
     std::filesystem::path settingsFile() const { return configs() / "settings.toml"; }
     std::filesystem::path controlsFile() const { return configs() / "controls.toml"; }
     std::filesystem::path displayFile() const { return configs() / "display.toml"; }
+    std::filesystem::path scoreDefinitions() const { return configs() / "hiscore.dat"; }  // optional, the user's own
     std::filesystem::path artwork() const { return root / "Artwork"; }
     std::filesystem::path videos() const { return root / "Videos"; }
     std::filesystem::path metadata() const { return root / "Metadata"; }

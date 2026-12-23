@@ -92,6 +92,17 @@ public:
     void setNvram(const std::vector<std::uint8_t>& d) override {
         if (emu_.has_battery_ram() && d.size() == Nes_Emu::high_mem_size) std::memcpy(emu_.high_mem(), d.data(), d.size());
     }
+    // The console's own 2 KB of RAM ($0000-$07FF), for the high score keeper.
+    bool peekRam(std::uint32_t a, std::uint8_t& v) const override {
+        if (a >= Nes_Emu::low_mem_size) return false;
+        v = const_cast<Nes_Emu&>(emu_).low_mem()[a];
+        return true;
+    }
+    bool pokeRam(std::uint32_t a, std::uint8_t v) override {
+        if (a >= Nes_Emu::low_mem_size) return false;
+        emu_.low_mem()[a] = v;
+        return true;
+    }
 
 private:
     Nes_Emu emu_;

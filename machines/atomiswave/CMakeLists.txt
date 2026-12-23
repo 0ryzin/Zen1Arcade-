@@ -29,6 +29,8 @@ else()
         GIT_TAG ${FLYCAST_COMMIT}
         GIT_SHALLOW OFF
         GIT_SUBMODULES_RECURSE ON
+        # Shows the battery-backed SRAM to Zen1 (high scores). Reverse first: the step may run again on a patched tree.
+        PATCH_COMMAND sh -c "git apply -R --check ${CMAKE_CURRENT_SOURCE_DIR}/flycast-zen1.patch 2>/dev/null || git apply ${CMAKE_CURRENT_SOURCE_DIR}/flycast-zen1.patch"
         SOURCE_DIR ${src}
         BINARY_DIR ${CMAKE_CURRENT_BINARY_DIR}/flycast-build
         CMAKE_ARGS -G ${CMAKE_GENERATOR} -DCMAKE_BUILD_TYPE=Release

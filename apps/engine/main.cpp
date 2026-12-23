@@ -16,6 +16,7 @@
 #include "test_card.hpp"
 
 #include "zen1/emu/high_score_keeper.hpp"
+#include "zen1/emu/score_memory.hpp"
 #include "zen1/high_scores.hpp"
 #include "zen1/data_root.hpp"
 #include "zen1/input/gesture.hpp"
@@ -366,20 +367,21 @@ bool loadStateFile(const DataPaths& paths, const std::string& set, emu::Machine&
     return m.loadState(d);
 }
 
-// Battery-backed memory. An arcade board's (where Neo Geo and CPS-2 keep
-// their high scores) is Saves/HighScores/<set>.nv; a console cartridge's save
-// game is Saves/<set>.nv, which no high score reset touches.
+// Battery-backed memory. An arcade board's (where Neo Geo keeps its high
+// scores) is Saves/HighScores/<set>.nv; a console cartridge's save game is
+// Saves/<set>.nv, which no high score reset touches.
 std::filesystem::path nvramFile(const DataPaths& paths, const std::string& set) {
     return consoles::registeredRom(set) ? paths.saves() / (set + ".nv") : scores::memoryFile(paths.saves(), set);
 }
 void loadNvram(const DataPaths& paths, const std::string& set, emu::Machine& m) {
-    std::ifstream f(nvramFile(paths, set), std::ios::binary);
-    if (!f) return;
-    std::vector<std::uint8_t> d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    if (!consoles::registeredRom(set)) return emu::loadScoreMemory(paths.saves(), set, m);
+    const auto d = scores::readFile(nvramFile(paths, set));
     if (!d.empty()) m.setNvram(d);
 }
 void saveNvram(const DataPaths& paths, const std::string& set, emu::Machine& m) {
+    scores::finishBackground();
     m.persist();
+    scores::finishBackground();
     const auto d = m.nvram();
     if (!d.empty()) scores::writeFileSafely(nvramFile(paths, set), d);
 }
@@ -392,18 +394,21 @@ struct NvramWatch {
     void frame(const DataPaths& paths, const std::string& set, emu::Machine& m) {
         if (++frames < 600) return;  // about every 10 s
         frames = 0;
+        m.persist();
         auto d = m.nvram();
         if (d.empty() || d == last) return;
-        if (scores::writeFileSafely(nvramFile(paths, set), d)) last = std::move(d);
+        if (scores::inBackground([file = nvramFile(paths, set), d] { scores::writeFileSafely(file, d); })) last = std::move(d);
     }
 };
 
-// Boards without battery memory: the score table in RAM, kept by hiscore.dat.
+// Machines without battery memory: the score table in RAM. Console cartridges by their contents.
 std::unique_ptr<emu::HighScoreKeeper> scoreKeeper(const DataPaths& paths, const std::string& set) {
-    if (consoles::registeredRom(set)) return nullptr;
-    auto ranges = emu::scoreRanges(set);
-    if (ranges.empty()) return nullptr;
-    return std::make_unique<emu::HighScoreKeeper>(scores::tableFile(paths.saves(), set), std::move(ranges));
+    const auto rom = consoles::registeredRom(set);
+    const std::string key = rom ? consoles::scoreKey(*rom) : set;
+    if (key.empty()) return nullptr;
+    auto def = emu::scoreDefinition(key, paths.scoreDefinitions());
+    if (def.empty()) return nullptr;
+    return std::make_unique<emu::HighScoreKeeper>(scores::tableFile(paths.saves(), key), std::move(def));
 }
 
 GameDisplay resolveDisplay(const DataPaths& paths, const std::string& set, const Options& o) {

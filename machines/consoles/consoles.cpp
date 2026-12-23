@@ -328,6 +328,13 @@ ContentId contentId(const fs::path& file) {
 }  // namespace
 
 std::string profileKey(const fs::path& file) { return contentId(file).key; }
+std::string scoreKey(const fs::path& file) {
+    const auto id = contentId(file);
+    if (id.crcs.empty()) return {};
+    char hex[16];
+    std::snprintf(hex, sizeof hex, "%08x", id.crcs.back());  // without a header, whose bytes differ between dumps
+    return id.key.substr(0, id.key.find('-') + 1) + hex;
+}
 std::vector<std::uint32_t> romCrcs(const fs::path& file) { return contentId(file).crcs; }
 
 std::string titleFromFileName(const std::string& stem) {

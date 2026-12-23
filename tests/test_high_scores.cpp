@@ -9,6 +9,7 @@
 #include "pacman.hpp"
 #include "zen1/emu/games.hpp"
 #include "zen1/emu/high_score_keeper.hpp"
+#include "zen1/emu/zip.hpp"
 #include "zen1/high_scores.hpp"
 #include "zen1_test.hpp"
 
@@ -58,6 +59,13 @@ struct Board final : emu::Machine {
     int score() { return ram[0x1001]; }
 };
 const std::vector<emu::ScoreRange> kRanges = {{0x1000, 3, 0x10, 0x20}, {0x2000, 1, 0x31, 0x31}};
+const std::vector<scores::Block> kWhere = {{0x1000, 3}, {0x2000, 1}};
+const std::vector<std::uint8_t> kFactory = {0x10, 0x00, 0x20, 0x31};
+std::vector<std::uint8_t> saved(const fs::path& file) {
+    scores::finishBackground();
+    const auto t = scores::readTable(file, kWhere);
+    return t ? t->scores : std::vector<std::uint8_t>{};
+}
 
 void run(emu::HighScoreKeeper& k, Board& b, int frames, bool playing = false) {
     for (int i = 0; i < frames; ++i) k.frame(b, playing);
@@ -78,6 +86,7 @@ TEST("High scores: a new score is saved by itself and comes back at the next sta
         CHECK(!fs::exists(file));       // played, but the table is still the factory one
         b.ram[0x1001] = 0x55;           // a new high score
         run(k, b, 70);
+        scores::finishBackground();
         CHECK(fs::exists(file));        // written while the game is still running (no exit needed)
     }
     Board b;
@@ -92,7 +101,7 @@ TEST("High scores: a new score is saved by itself and comes back at the next sta
 TEST("High scores: a table the game sets up a second time during start-up gets the saved one again") {
     const auto saves = tempSaves("twice");
     const auto file = scores::tableFile(saves, "game");
-    scores::writeTable(file, {0x10, 0x99, 0x20, 0x31});
+    scores::writeTable(file, {kWhere, {0x10, 0x99, 0x20, 0x31}, kFactory});
     Board b;
     emu::HighScoreKeeper k(file, kRanges);
     b.factory();
@@ -125,19 +134,18 @@ TEST("High scores: leaving at once still writes; screen changes and cleared RAM 
     run(k, b, 2);                       // not settled yet
     CHECK(!fs::exists(file));
     k.flush(b);
-    const auto t = scores::readTable(file, 4);
-    CHECK(t.has_value());
-    CHECK_EQ(int((*t)[1]), 0x42);
+    CHECK_EQ(saved(file).size(), size_t(4));
+    CHECK_EQ(int(saved(file).at(1)), 0x42);
     b.ram.clear();                      // a reset clearing RAM must not replace the table with zeros
     run(k, b, 400);
     k.flush(b);
-    CHECK_EQ(int((*scores::readTable(file, 4))[1]), 0x42);
+    CHECK_EQ(int(saved(file).at(1)), 0x42);
 }
 
 TEST("High scores: loading a save state does not bring back an older table") {
     const auto saves = tempSaves("state");
     const auto file = scores::tableFile(saves, "game");
-    scores::writeTable(file, {0x10, 0x88, 0x20, 0x31});
+    scores::writeTable(file, {kWhere, {0x10, 0x88, 0x20, 0x31}, kFactory});
     Board b;
     emu::HighScoreKeeper k(file, kRanges);
     b.factory();
@@ -148,49 +156,208 @@ TEST("High scores: loading a save state does not bring back an older table") {
     CHECK_EQ(b.score(), 0x88);
 }
 
-TEST("High scores: a damaged or wrong-sized file is set aside, not used") {
+TEST("High scores: a damaged file is set aside and the one before it used") {
     const auto saves = tempSaves("damaged");
     const auto file = scores::tableFile(saves, "game");
-    CHECK(scores::writeTable(file, {1, 2, 3, 4}));
-    CHECK(scores::readTable(file, 4).has_value());
-    CHECK(!scores::readTable(file, 5).has_value());
-    CHECK(!fs::exists(file));
-    CHECK(fs::exists(fs::path(file.string() + ".damaged")));
+    CHECK(scores::writeTable(file, {kWhere, {1, 2, 3, 4}, kFactory}));
+    CHECK(scores::writeTable(file, {kWhere, {5, 6, 7, 8}, kFactory}));
+    CHECK_EQ(int(saved(file).at(0)), 5);
     put(file, "not a table");
-    CHECK(!scores::readTable(file, 4).has_value());
-    CHECK(!fs::exists(file));
-    CHECK(!scores::readTable(file, 4).has_value());  // missing: simply no table
+    CHECK_EQ(int(saved(file).at(0)), 1);
+    CHECK(fs::exists(fs::path(file.string() + ".damaged")));
+    CHECK(!scores::readTable(scores::tableFile(saves, "other"), kWhere).has_value());  // missing: simply no table
 }
 
-TEST("High scores: resetting one game or all leaves saves, save states and other games alone") {
+TEST("High scores: a table survives a later version's different definition of the same memory") {
+    const auto saves = tempSaves("convert");
+    const auto file = scores::tableFile(saves, "game");
+    CHECK(scores::writeTable(file, {kWhere, {1, 2, 3, 4}, kFactory}));
+    const auto t = scores::readTable(file, {{0x2000, 1}, {0x1001, 2}});
+    CHECK(t.has_value());
+    CHECK(t->scores == (std::vector<std::uint8_t>{4, 2, 3}));
+    CHECK(t->factory == (std::vector<std::uint8_t>{0x31, 0x00, 0x20}));
+    CHECK(!scores::readTable(file, {{0x1000, 9}}).has_value());  // other memory: not used, not thrown away
+    CHECK(fs::exists(fs::path(file.string() + ".previous")));
+}
+
+TEST("High scores: the saved table is back in the very frame the factory table appears") {
+    const auto saves = tempSaves("early");
+    const auto file = scores::tableFile(saves, "game");
+    scores::writeTable(file, {kWhere, {0x10, 0x77, 0x20, 0x31}, kFactory});
+    Board b;
+    emu::HighScoreKeeper k(file, kRanges);
+    run(k, b, 3);
+    b.factory();
+    run(k, b, 1);
+    CHECK_EQ(b.score(), 0x77);
+}
+
+TEST("High scores: a game that restarts itself does not lose its table") {
+    const auto saves = tempSaves("selfreset");
+    const auto file = scores::tableFile(saves, "game");
+    Board b;
+    emu::HighScoreKeeper k(file, kRanges);
+    b.factory();
+    run(k, b, 40);
+    run(k, b, 1, true);
+    b.ram[0x1001] = 0x66;
+    run(k, b, 400);
+    b.factory();                        // the test menu was left, or the watchdog struck
+    run(k, b, 40);
+    CHECK_EQ(b.score(), 0x66);
+    k.flush(b);
+    CHECK_EQ(int(saved(file).at(1)), 0x66);
+}
+
+TEST("High scores: addresses borrowed from another revision are only used over the exact table seen before") {
+    const auto saves = tempSaves("exact");
+    const auto file = scores::tableFile(saves, "game");
+    scores::writeTable(file, {kWhere, {0x10, 0x77, 0x20, 0x31}, kFactory});
+    emu::ScoreDefinition def{kRanges, {}, true};
+    Board b;
+    emu::HighScoreKeeper k(file, def);
+    b.factory();
+    b.ram[0x1001] = 0x01;               // the check bytes agree, the rest does not
+    run(k, b, 1000);
+    CHECK_EQ(b.score(), 0x01);
+    b.factory();
+    run(k, b, 2);
+    CHECK_EQ(b.score(), 0x77);
+}
+
+TEST("High scores: a clean start shows scores of zero, and a reset returns to it") {
+    const auto saves = tempSaves("clean");
+    const auto file = scores::tableFile(saves, "game");
+    emu::ScoreDefinition def{kRanges, {{0x1001, 1}}, false};
+    Board b;
+    b.factory();
+    b.ram[0x1001] = 0x50;               // a factory score
+    {
+        emu::HighScoreKeeper k(file, def);
+        run(k, b, 40);
+        CHECK_EQ(b.score(), 0);
+        CHECK(!fs::exists(file));       // nobody has played
+        run(k, b, 1, true);
+        b.ram[0x1001] = 0x01;           // the first score, however low, counts
+        k.flush(b);
+        CHECK_EQ(int(saved(file).at(1)), 1);
+    }
+    CHECK(scores::reset(saves, "game"));
+    b.factory();
+    b.ram[0x1001] = 0x50;
+    emu::HighScoreKeeper k(file, def);
+    run(k, b, 1);                       // the factory table is known from before: no wait
+    CHECK_EQ(b.score(), 0);
+}
+
+TEST("High scores: Street Fighter II style tables are recognised and zeroed; anything else is left alone") {
+    const emu::ScoreDefinition def{{{0x100, 40, 0, 0x20}, {0x200, 4, 0, 0}}, {}};
+    std::vector<std::uint8_t> t;
+    for (int i = 0; i < 5; ++i)
+        for (int c : {0, 5 - i, 0, 0, int('A'), int('B'), 'C' + i, int(' ')}) t.push_back(std::uint8_t(c));
+    for (int c : {0, 5, 0, 0}) t.push_back(std::uint8_t(c));
+    const auto z = emu::cleanTable(def, t);
+    CHECK_EQ(z.size(), size_t(44));
+    CHECK_EQ(int(z.at(1)), 0);
+    CHECK_EQ(int(z.at(4)), int('A'));
+    CHECK_EQ(int(z.at(41)), 0);
+    auto other = t;
+    other[41] = 9;                      // the "high score" is not the first score: not that kind of table
+    CHECK(emu::cleanTable(def, other).empty());
+    other = t;
+    other[8] = 0x7b;                    // not decimal
+    CHECK(emu::cleanTable(def, other).empty());
+}
+
+TEST("High scores: definitions can be added without a new build, in hiscore.dat format") {
+    const std::string text = "; mine\nnewgame:\nnewgamea:\n@:maincpu,program,ff1000,30,00,20\n@zero,ff1000,4\n\nother:\n@:maincpu,program,10,1,1,1\n";
+    const auto def = emu::parseScoreDefinition(text, "newgame");
+    CHECK(def.has_value());
+    CHECK_EQ(def->ranges.size(), size_t(1));
+    CHECK_EQ(def->ranges.at(0).address, 0xff1000u);
+    CHECK_EQ(def->zero.size(), size_t(1));
+    CHECK(emu::parseScoreDefinition(text, "newgamea").has_value());
+    CHECK(!emu::parseScoreDefinition(text, "newgam").has_value());
+    CHECK(!emu::parseScoreDefinition("bad:\n@:maincpu,program,xyz,1,1,1\n", "bad").has_value());
+    const auto saves = tempSaves("user");
+    put(saves / "hiscore.dat", text);
+    CHECK_EQ(emu::scoreDefinition("newgame", saves / "hiscore.dat").ranges.size(), size_t(1));
+    CHECK(emu::scoreDefinition("newgame").empty());
+    CHECK_EQ(emu::scoreDefinition("dkong", saves / "hiscore.dat").ranges.size(), size_t(8));
+    // Zen1's own additions
+    CHECK_EQ(emu::scoreDefinition("nes-9e4e9cc2").ranges.size(), size_t(1));
+    CHECK(emu::scoreDefinition("ssf2h").exact);
+    CHECK_EQ(emu::scoreDefinition("ssf2h").ranges.size(), emu::scoreDefinition("ssf2").ranges.size());
+    CHECK(emu::scoreDefinition("mslug2").empty());  // battery memory
+}
+
+namespace {
+std::vector<std::uint8_t> neoGeoRam(std::uint8_t score) {
+    std::vector<std::uint8_t> d(0x10010, 0);
+    const char ok[] = "BACKUP RAM OK !";
+    std::copy(ok, ok + 15, d.begin() + 0x10);
+    d[0x3b] = 3;                                             // coinage
+    d[0x124] = 0x02; d[0x125] = 0x01;                        // NGH 0201 in block 0
+    for (int i = 1; i < 8; ++i) d[0x126 + 4u * unsigned(i)] = d[0x127 + 4u * unsigned(i)] = 0xff;
+    d[0x22a] = 7;                                            // the game's soft DIPs
+    d[0x330] = score;
+    return d;
+}
+}  // namespace
+
+TEST("High scores: resetting a Neo Geo game clears its score block and keeps coins and difficulty") {
+    const auto saves = tempSaves("neogeo");
+    CHECK(scores::writeFileSafely(scores::memoryFile(saves, "mslug"), neoGeoRam(0x99)));
+    CHECK(scores::reset(saves, "mslug"));                    // no clean block known yet: left for the engine to do
+    CHECK(fs::exists(scores::resetMark(saves, "mslug")));
+    std::vector<std::uint8_t> clean(scores::kNeoGeoBlock, 0);
+    clean[0x10] = 0x11;
+    CHECK(scores::writeFileSafely(scores::cleanFile(saves, "mslug"), clean));
+    CHECK(scores::reset(saves, "mslug"));
+    CHECK(scores::readFile(scores::memoryFile(saves, "mslug")) == neoGeoRam(0x11));  // that and nothing else
+    CHECK(!scores::neoGeoBlock(std::vector<std::uint8_t>(0x10000, 0)).has_value());
+}
+
+TEST("High scores: resetting one game or all leaves saves, settings and other games alone") {
     const auto saves = tempSaves("reset");
     const auto dir = scores::directory(saves);
     const auto root = saves.parent_path();
-    for (const auto* s : {"pacman", "mslug", "mslug6", "superdbz", "ssf2"}) put(scores::tableFile(saves, s), "x");
-    put(scores::memoryFile(saves, "mslug"), "x");
-    put(dir / "Atomiswave" / "reicast" / "mslug6.zip.nvmem", "x");
-    put(dir / "System256" / "arcadesaves" / "superdbz.backupram", "x");
-    const std::vector<fs::path> others = {saves / "snes-zelda.nv", saves / "sf2.nv", saves / "PS2" / "MemoryCards" / "mc0" / "save",
+    for (const auto* s : {"pacman", "ssf2", "ssf2t", "nes-9e4e9cc2"}) put(scores::tableFile(saves, s), "x");
+    const std::vector<fs::path> others = {saves / "snes-zelda.nv", saves / "PS2" / "MemoryCards" / "mc0" / "save",
+                                          saves / "System256" / "arcadesaves" / "superdbz.backupram", scores::memoryFile(saves, "ssf2"),
+                                          scores::cleanFile(saves, "mslug"), dir / "Atomiswave" / "reicast" / "mslug6.zip.nvmem2",
                                           root / "SaveStates" / "pacman.state", root / "Configurations" / "games" / "pacman.toml"};
     for (const auto& p : others) put(p, "keep");
-
-    CHECK(scores::reset(saves, "mslug"));
-    CHECK(!fs::exists(scores::tableFile(saves, "mslug")));
-    CHECK(!fs::exists(scores::memoryFile(saves, "mslug")));
-    CHECK(fs::exists(scores::tableFile(saves, "mslug6")));  // a longer name is another game
-    CHECK(fs::exists(dir / "Atomiswave" / "reicast" / "mslug6.zip.nvmem"));
+    CHECK(scores::reset(saves, "ssf2"));
+    CHECK(!fs::exists(scores::tableFile(saves, "ssf2")));
+    CHECK(fs::exists(scores::tableFile(saves, "ssf2t")));    // a longer name is another game
     CHECK(fs::exists(scores::tableFile(saves, "pacman")));
-    CHECK(scores::reset(saves, "mslug6"));
-    CHECK(!fs::exists(dir / "Atomiswave" / "reicast" / "mslug6.zip.nvmem"));
-    CHECK(fs::exists(dir / "System256" / "arcadesaves" / "superdbz.backupram"));
-    CHECK(scores::reset(saves, "superdbz"));
-    CHECK(!fs::exists(dir / "System256" / "arcadesaves" / "superdbz.backupram"));
     CHECK(!scores::reset(saves, "../sf2"));
-
     CHECK(scores::resetAll(saves));
-    CHECK(!fs::exists(dir));
+    for (const auto* s : {"pacman", "ssf2t", "nes-9e4e9cc2"}) CHECK(!fs::exists(scores::tableFile(saves, s)));
     for (const auto& p : others) CHECK(fs::exists(p));
     CHECK(scores::resetAll(saves));  // nothing to reset is fine
+}
+
+TEST("High scores: Metal Slug 6's ranking is cleared only when every checksum agrees") {
+    std::vector<std::uint8_t> d(0x20000, 0);
+    const auto crc = [&](std::size_t a, std::size_t n) { return emu::crc32(d.data() + a, n); };
+    const auto put32 = [&](std::size_t a, std::uint32_t v) { for (int i = 0; i < 4; ++i) d[a + unsigned(i)] = std::uint8_t(v >> (8 * i)); };
+    for (std::size_t i = 0x204a; i < 0x2706; ++i) d[i] = std::uint8_t(i);
+    d[0x2030] = 3;                                           // operator settings
+    put32(0x80 + 0x1c, crc(0x204a, 0x35e));
+    put32(0x80 + 0x20, crc(0x23a8, 0x35e));
+    put32(0x80 + 0x48, 5);
+    auto wrong = d;
+    CHECK(!scores::cleanAtomiswave("mslug6", wrong.data(), wrong.size()));  // header without its CRC
+    CHECK(wrong == d);
+    put32(0x80 + 0x44, crc(0x80, 0x44));
+    CHECK(!scores::cleanAtomiswave("kofxi", d.data(), d.size()));
+    CHECK(scores::cleanAtomiswave("mslug6", d.data(), d.size()));
+    CHECK_EQ(int(d[0x204a + 251]), 0);
+    CHECK_EQ(int(d[0x204a + 255]), int('A'));
+    CHECK_EQ(int(d[0x2030]), 3);
+    CHECK(crc(0x80, 0x44) == (d[0xc4] | d[0xc5] << 8 | d[0xc6] << 16 | std::uint32_t(d[0xc7]) << 24));
 }
 
 TEST("High scores: every table address Zen1 carries is memory on its board") {
@@ -246,8 +413,9 @@ TEST("High scores: every table address Zen1 carries is memory on its board") {
             }
     }
     CHECK_EQ(bad, std::string());
-    CHECK(covered["Capcom CPS-2"] > 250);
-    CHECK(covered["Capcom CPS-1"] > 120);
+    CHECK_EQ(covered["Capcom CPS-2"], 284);  // all but Ring of Destruction
+    CHECK_EQ(covered["Capcom CPS-1"], 136);
+    CHECK_EQ(covered["Konami Frogger"], 5);
     CHECK_EQ(covered["Namco Pac-Man"], 3);
     CHECK_EQ(covered["Nintendo Donkey Kong"], 1);
     CHECK(emu::scoreRanges("nosuchgame").empty());

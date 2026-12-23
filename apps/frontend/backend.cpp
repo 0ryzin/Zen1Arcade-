@@ -23,6 +23,7 @@
 #include <QImage>
 #include <QLinearGradient>
 #include <QPainter>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QThreadPool>
@@ -264,6 +265,7 @@ void Backend::rescan() {
         games_.push_back(g);
     }
     // One big alphabetical library; supported and unsupported together.
+    nameCartridges();
     std::stable_sort(games_.begin(), games_.end(), [](const QVariant& a, const QVariant& b) {
         return a.toMap().value(QStringLiteral("title")).toString().compare(
                    b.toMap().value(QStringLiteral("title")).toString(), Qt::CaseInsensitive) < 0;
@@ -737,6 +739,9 @@ void Backend::startArtworkDownload(bool userRequested) {
         const QVariantMap g = v.toMap();
         if (g.contains(QStringLiteral("console")) || (!g.contains(QStringLiteral("year")) && g.value(QStringLiteral("status")).toString() == QStringLiteral("unsupported")))
             continue;
+        const std::string set = g.value(QStringLiteral("set")).toString().toStdString();
+        if (!zen1::artwork::arcadeArtFile(set, "flyers").empty() || !zen1::artwork::arcadeArtFile(set, "logos").empty())
+            continue;  // its pictures' exact names are built in: the list has nothing to add
         if (registeredName(artKey(g.value(QStringLiteral("set")).toString())).isEmpty()) arcadeUnnamed = true;
     }
     if (arcadeUnnamed && !resolveArcadeNames() &&
@@ -941,6 +946,79 @@ QString Backend::registeredName(const QString& key) const {
     const std::string over = reg.getString("override." + key.toStdString());
     if (!over.empty()) return QString::fromStdString(over);
     return QString::fromStdString(reg.getString("names." + key.toStdString()));
+}
+
+// Names the library's cartridges from the list built into Zen1 (their CRC32, whatever the file is called): at once
+// and without a connection. The name finds the artwork, and is the game's title. A cartridge the list does not have
+// is looked up in the downloaded lists, as before.
+void Backend::nameCartridges() {
+    QSet<QString> wanted;
+    for (const auto& v : games_)
+        if (!v.toMap().value(QStringLiteral("crcs")).toList().isEmpty()) wanted << v.toMap().value(QStringLiteral("console")).toString();
+    if (wanted.isEmpty()) return;
+    QFile f(QStringLiteral(":/data/cartridge-names.tsv"));
+    if (!f.open(QIODevice::ReadOnly)) return;
+    const QByteArray data = f.readAll();
+    QHash<QString, QHash<QByteArray, QString>> names;  // console -> crc -> name
+    QString console;
+    for (const QByteArray& line : data.split('\n')) {
+        if (line.startsWith('@')) console = QString::fromLatin1(line.mid(1));
+        else if (line.size() > 9 && line[8] == '\t' && wanted.contains(console)) names[console].insert(line.left(8), QString::fromUtf8(line.mid(9)));
+    }
+    auto reg = loadSettings(artworkRegistryFile());
+    bool changed = false;
+    // What an earlier version looked for under the file's own name ("pacman") and did not find is looked for again, once.
+    const std::string version = QCryptographicHash::hash(data, QCryptographicHash::Md5).toHex().toStdString();
+    const auto* listed = ledger_.find("cartridge-names", "version");
+    const bool newList = !listed || listed->detail != version;
+    QHash<QString, QStringList> consolesByTitle;
+    for (auto& v : games_) {
+        QVariantMap g = v.toMap();
+        const QString id = g.value(QStringLiteral("console")).toString();
+        const std::string key = g.value(QStringLiteral("profile")).toString().toStdString();
+        QString name;
+        for (const auto& c : g.value(QStringLiteral("crcs")).toList())
+            if (name.isEmpty()) name = names.value(id).value(c.toString().toLatin1());
+        if (!name.isEmpty()) {
+            if (reg.getString("names." + key) != name.toStdString()) {
+                reg.set("names." + key, name.toStdString());
+                changed = true;
+                zen1::log::info("artwork: " + key + " is \"" + name.toStdString() + "\" (built-in list, by CRC)");
+                for (const char* kind : {"flyers", "titles", "ingames", "logos"}) ledger_.clear(key, kind);
+            } else if (newList) {
+                for (const char* kind : {"flyers", "titles", "ingames", "logos"}) ledger_.clear(key, kind);
+            }
+            // "Legend of Zelda, The (USA) (Rev 1)" -> "The Legend of Zelda"
+            QString title = name.left(name.indexOf(QStringLiteral(" (")) < 0 ? name.size() : name.indexOf(QStringLiteral(" (")));
+            for (const char* a : {"The", "A", "An"}) {
+                const QString art = QStringLiteral(", ") + QString::fromLatin1(a);
+                if (title.endsWith(art)) title = QString::fromLatin1(a) + QLatin1Char(' ') + title.chopped(art.size());
+            }
+            g.insert(QStringLiteral("title"), title);
+            v = g;
+        }
+        if (g.value(QStringLiteral("status")).toString() != QStringLiteral("missing"))
+            consolesByTitle[g.value(QStringLiteral("title")).toString().toLower()] << id;
+    }
+    // The same game for the arcade and for a console: the console one says which it is.
+    for (auto& v : games_) {
+        QVariantMap g = v.toMap();
+        const QString id = g.value(QStringLiteral("console")).toString();
+        if (id.isEmpty()) continue;
+        const QString title = g.value(QStringLiteral("title")).toString();
+        const QStringList all = consolesByTitle.value(title.toLower());
+        if (std::all_of(all.begin(), all.end(), [&](const QString& c) { return c == id; })) continue;
+        g.insert(QStringLiteral("title"), QStringLiteral("%1 (%2)").arg(title, id.toUpper()));
+        v = g;
+    }
+    if (changed) {
+        QDir().mkpath(dataRoot_ + QStringLiteral("/Metadata"));
+        reg.save(artworkRegistryFile().toStdString());
+    }
+    if (newList) {
+        ledger_.record("cartridge-names", "version", zen1::artwork::Outcome::NotFound, "built-in", version, QDateTime::currentSecsSinceEpoch());
+        ledger_.save(artworkLedgerFile().toStdString());
+    }
 }
 
 // Names every game of `console` from its cached No-Intro DAT. False when the DAT is not cached
@@ -2160,24 +2238,26 @@ void Backend::resetGameControls(const QString& set) {
 
 // ---------------------------------------------------------------- high scores
 
-bool Backend::hasHighScores(const QString& set) const {
+// The name a game's scores are kept under, from the engine's scan; empty when it has none to reset.
+QString Backend::scoreKey(const QString& set) const {
     for (const auto& v : games_) {
         const QVariantMap g = v.toMap();
-        if (g.value(QStringLiteral("set")).toString() != set) continue;
-        return g.value(QStringLiteral("console")).toString().isEmpty() && g.value(QStringLiteral("rom")).toString().isEmpty() &&
-               g.value(QStringLiteral("status")).toString() != QStringLiteral("unsupported");
+        if (g.value(QStringLiteral("set")).toString() == set) return g.value(QStringLiteral("scores")).toString();
     }
-    return false;
+    return {};
 }
 
+bool Backend::hasHighScores(const QString& set) const { return !scoreKey(set).isEmpty(); }
+
 void Backend::resetHighScores(const QString& set) {
-    if (engine_ || !hasHighScores(set)) return;  // never under a running game, which would write them back
+    const QString key = scoreKey(set);
+    if (engine_ || key.isEmpty()) return;  // never under a running game, which would write them back
     QString title = set;
     for (const auto& v : games_)
         if (v.toMap().value(QStringLiteral("set")).toString() == set) title = v.toMap().value(QStringLiteral("title")).toString();
-    const bool ok = zen1::scores::reset(zen1::DataPaths{zen1::defaultDataRoot()}.saves(), set.toStdString());
-    zen1::log::info(std::string("high scores: reset ") + set.toStdString() + (ok ? "" : " FAILED"));
-    setMessage(ok ? QStringLiteral("%1: high scores reset. Other games are unchanged.").arg(title)
+    const bool ok = zen1::scores::reset(zen1::DataPaths{zen1::defaultDataRoot()}.saves(), key.toStdString());
+    zen1::log::info(std::string("high scores: reset ") + key.toStdString() + (ok ? "" : " FAILED"));
+    setMessage(ok ? QStringLiteral("%1: high scores reset. Other games and settings are unchanged.").arg(title)
                   : QStringLiteral("Could not reset the high scores of %1.").arg(title));
 }
 

@@ -46,7 +46,7 @@ Item {
                      run: function() {
                          confirm.ask("RESET HIGH SCORES?",
                                      "The saved high scores of " + page.title + " will be permanently deleted. "
-                                     + "A board that keeps its operator settings with its scores (Neo Geo, CPS-2) goes back to default settings too. "
+                                     + "The machine's own settings (coins, difficulty), saves and controls stay as they are. "
                                      + "Other games are not affected.",
                                      "RESET", function() { zen1.resetHighScores(page.set) })
                      } })

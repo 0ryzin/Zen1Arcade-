@@ -11,7 +11,7 @@ Put both zips in `Games` (any name; they are found by CRC):
 - `mslug6.zip`: the MAME set (ax3001p01.fmem1, ax3001m01.mrom1 to ax3004m01.mrom4).
 - `awbios.zip`: the Atomiswave BIOS (bios0.ic23, bios1.ic23).
 
-The library says what is missing if either is absent. Saves go in `Saves/Atomiswave`.
+The library says what is missing if either is absent. Saves go in `Saves/HighScores/Atomiswave` (see HIGH_SCORES.md).
 
 ## Controls
 

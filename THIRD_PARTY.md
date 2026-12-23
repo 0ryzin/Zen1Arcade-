@@ -72,6 +72,8 @@ for the licence text):
 - `machines/galaxian/galaxian_konami.cpp` and its game list: Konami's Frogger, Scramble and Super Cobra boards, from the galaxian
   driver (Aaron Giles, Couriersud, Stephane Humbert, Robbbert).
 - `libs/emu/src/arcade_index_data.inc`: names, years, makers and board of every arcade set, listed from MAME's drivers.
+- `apps/frontend/data/cartridge-names.tsv`: cartridge names by CRC32, from libretro-database's No-Intro lists
+  (CC BY-SA 4.0; the file stays under that licence). No game data.
 - `libs/common/src/arcade_art_data.inc`: file names in the libretro-thumbnails "MAME" collection. The pictures are not included.
 
 Play! (BSD-2-Clause) is patched more than before (`tools/sys256/play-zen1.patch`), and its `GameConfig.xml` is compiled in.

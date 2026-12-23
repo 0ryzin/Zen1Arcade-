@@ -12,7 +12,12 @@ treatment.
 | Console cartridge | its CRC32, with and without an iNES or copier header, looked up in the No-Intro list for its system (libretro-database). This gives the official name, e.g. "Super Mario World (USA)", whatever the file is called | libretro-thumbnails: box art, title, snap, **Named_Logos (the official logo)** |
 | PlayStation 2 disc | its serial, from SYSTEM.CNF | libretro-thumbnails, by the disc's name |
 
-The No-Intro list for a system is downloaded once, the first time a game of that system appears, to
+The names of 33,882 cartridges are built into Zen1 (`tools/gen_cartridge_names.py`), so a cartridge is named at once,
+without a connection, and that name is also its title ("pacman.nes" is Pac-Man; "Pac-Man (NES)" when the arcade game is
+there too). Before, this needed a 3 MB list from the internet first; if that failed, the picture was looked for under
+the file's own name and not found. Pac-Man was the only cartridge in a library of arcade games.
+
+For a cartridge that is not in the built-in names, the No-Intro list for its system is downloaded once to
 `Metadata/no-intro/<system>.dat`, and refreshed after 90 days. Without it, or offline, the file's own
 name is used as before.
 

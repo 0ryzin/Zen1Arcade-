@@ -6,6 +6,7 @@
 #include "libretro.h"
 #include "zen1/emu/roms.hpp"
 #include "zen1/emu/zip.hpp"
+#include "zen1/high_scores.hpp"
 #include "zen1/log.hpp"
 
 #include <EGL/egl.h>
@@ -14,6 +15,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -22,6 +24,7 @@
 #include <cstring>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 namespace zen1::atomiswave {
 namespace fs = std::filesystem;
@@ -111,7 +114,20 @@ AtomiswaveMachine* g_machine = nullptr;  // libretro callbacks carry no user poi
 class AtomiswaveMachine : public emu::Machine {
 public:
     AtomiswaveMachine(const fs::path& core, const fs::path& game, const fs::path& system, const fs::path& saves)
-        : core_(core), game_(game), system_(system), saves_(saves), frame_(640 * 480, 0xff000000u) {}
+        : core_(core), game_(game), system_(system), saves_(saves), sramFile_(saves / "reicast" / (game.filename().string() + ".nvmem")),
+          set_(game.stem().string()), frame_(640 * 480, 0xff000000u) {
+        std::error_code ec;
+        cleanMark_ = saves.parent_path() / (set_ + ".clean");
+        firstStart_ = !fs::exists(sramFile_, ec);
+        if (!firstStart_ && !fs::exists(cleanMark_, ec)) {
+            // From an earlier build, factory scores and all: the ranking starts clean once. Set aside, not lost.
+            auto sram = scores::readFile(sramFile_);
+            if (scores::cleanAtomiswave(set_, sram.data(), sram.size())) {
+                fs::copy_file(sramFile_, fs::path(sramFile_.string() + ".previous"), fs::copy_options::overwrite_existing, ec);
+                if (scores::writeFileSafely(sramFile_, sram)) scores::writeFileSafely(cleanMark_, {'c'});
+            }
+        }
+    }
 
     bool start(std::string* error) {
         g_machine = this;
@@ -153,6 +169,26 @@ public:
         want_ = true;
         cv_.notify_all();
         cv_.wait_for(lk, std::chrono::milliseconds(500), [this] { return !want_; });
+        if (in_.player[0].coin || in_.player[1].coin || in_.player[0].start || in_.player[1].start) firstStart_ = false;
+        // The very first start: the game has just written its factory ranking. Nobody has played; it starts empty.
+        if (firstStart_ && !want_ && sram_ && ++frames_ % 60 == 0 && scores::cleanAtomiswave(set_, sram_, sramSize_)) {
+            firstStart_ = false;
+            scores::writeFileSafely(cleanMark_, {'c'});
+            reboot_ = true;  // the game has copied the ranking into its own RAM: it has to read the empty one
+            log::info("high scores: " + set_ + " starts with an empty ranking");
+        }
+    }
+    // The battery-backed SRAM (rankings, operator settings). Flycast writes it to its file only when the game is
+    // left; this does it while the game runs, so a crash or a power cut does not lose a new score.
+    void persist() override {
+        std::vector<std::uint8_t> now;
+        {
+            std::lock_guard<std::mutex> lk(m_);
+            if (!sram_) return;
+            now.assign(sram_, sram_ + sramSize_);
+        }
+        if (now == persisted_ || std::all_of(now.begin(), now.end(), [](std::uint8_t b) { return b == 0; })) return;
+        if (scores::inBackground([file = sramFile_, now] { scores::writeFileSafely(file, now); })) persisted_ = std::move(now);
     }
     const std::uint32_t* frame() const override { return frame_.data(); }
     void takeAudio(std::vector<std::int16_t>& out) override {
@@ -202,7 +238,13 @@ private:
     }
     void work();
 
-    fs::path core_, game_, system_, saves_;
+    fs::path core_, game_, system_, saves_, sramFile_, cleanMark_;
+    std::string set_;
+    std::uint8_t* sram_ = nullptr;  // in the core, valid while the game is loaded
+    std::size_t sramSize_ = 0;
+    std::vector<std::uint8_t> persisted_;
+    bool firstStart_ = false, reboot_ = false;
+    int frames_ = 0;
     std::string systemStr_, savesStr_;
     std::thread worker_;
     std::mutex m_, am_;
@@ -308,7 +350,7 @@ void AtomiswaveMachine::work() {
     SYM(retro_set_environment); SYM(retro_set_video_refresh); SYM(retro_set_audio_sample);
     SYM(retro_set_audio_sample_batch); SYM(retro_set_input_poll); SYM(retro_set_input_state); SYM(retro_init);
     SYM(retro_load_game); SYM(retro_run); SYM(retro_get_system_av_info); SYM(retro_unload_game); SYM(retro_deinit);
-    SYM(retro_set_controller_port_device);
+    SYM(retro_set_controller_port_device); SYM(retro_get_memory_data); SYM(retro_reset); SYM(retro_get_memory_size);
 #undef SYM
     // Headless EGL + GLES3 (surfaceless Mesa, else the default display).
     auto gpd = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
@@ -367,6 +409,8 @@ void AtomiswaveMachine::work() {
     {
         std::lock_guard<std::mutex> lk(m_);
         ready_ = true;
+        sram_ = static_cast<std::uint8_t*>(retro_get_memory_data(RETRO_MEMORY_SAVE_RAM));
+        sramSize_ = sram_ ? retro_get_memory_size(RETRO_MEMORY_SAVE_RAM) : 0;
     }
     cv_.notify_all();
     log::info("atomiswave: " + game_.filename().string() + " running (" + std::to_string(av.timing.fps) + " Hz)");
@@ -376,6 +420,7 @@ void AtomiswaveMachine::work() {
             cv_.wait(lk, [this] { return want_ || quit_; });
             if (quit_) break;
             cur_ = in_;
+            if (std::exchange(reboot_, false)) retro_reset();
         }
         retro_run();
         {
@@ -383,6 +428,10 @@ void AtomiswaveMachine::work() {
             want_ = false;
         }
         cv_.notify_all();
+    }
+    {
+        std::lock_guard<std::mutex> lk(m_);
+        sram_ = nullptr;
     }
     if (hw_.context_destroy) hw_.context_destroy();
     retro_unload_game();

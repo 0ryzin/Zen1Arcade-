@@ -189,7 +189,12 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
     cfg.boot = d->boot;
     cfg.eeScaleNum = d->eeNum;
     cfg.eeScaleDen = d->eeDen;
-    cfg.settingsDir = fs::absolute(gamesDir, ec).parent_path() / "Saves" / "HighScores" / "System256";
+    // The arcade game's own backup RAM. Not part of the high score resets, so not in HighScores/, where version
+    // 0.6.0 of 23 December 2026 kept it: that one is moved back unless there is an older one here.
+    const fs::path savesDir = fs::absolute(gamesDir, ec).parent_path() / "Saves";
+    cfg.settingsDir = savesDir / "System256";
+    if (!fs::exists(cfg.settingsDir, ec) && fs::exists(savesDir / "HighScores" / "System256", ec))
+        fs::rename(savesDir / "HighScores" / "System256", cfg.settingsDir, ec);
     cfg.log = [](const std::string& m) { zen1::log::warn(m); };
     return createCore(cfg, error);
 }

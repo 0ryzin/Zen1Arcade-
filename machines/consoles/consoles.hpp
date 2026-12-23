@@ -82,4 +82,7 @@ std::string profileKey(const std::filesystem::path& file);
 // The cartridge's CRC32s: as stored, then without an iNES or copier header (for No-Intro look-ups).
 std::vector<std::uint32_t> romCrcs(const std::filesystem::path& file);
 
+// "<system>-<crc32 without header>": the name its high scores are defined and kept under ("" if none).
+std::string scoreKey(const std::filesystem::path& file);
+
 }  // namespace zen1::consoles

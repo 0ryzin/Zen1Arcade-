@@ -7,6 +7,7 @@
 #include "zen1/collections.hpp"
 #include "zen1/emu/arcade_index.hpp"
 #include "zen1/emu/games.hpp"
+#include "zen1/emu/high_score_keeper.hpp"
 #include "zen1/emu/known_games.hpp"
 #include "zen1/emu/ps2.hpp"
 #include "zen1/emu/roms.hpp"
@@ -86,6 +87,12 @@ std::string scanJson(const fs::path& gamesDir) {
         std::string set;
     };
     std::vector<Entry> entries;
+    const fs::path userScores = (gamesDir.has_filename() ? gamesDir : gamesDir.parent_path()).parent_path() / "Configurations" / "hiscore.dat";
+    // "scores": the name the game's high scores are kept under, "" when Zen1 cannot keep them.
+    const auto scoresOf = [&](const emu::GameInfo& g) -> std::string {
+        const bool ownMemory = g.system == "SNK Neo Geo MVS" || g.system == "Sammy Atomiswave";
+        return ownMemory || !emu::scoreDefinition(g.set, userScores).empty() ? g.set : std::string();
+    };
     std::ostringstream o;  // the entry being written
     auto begin = [&o] { o.str(""); o.clear(); };
     auto add = [&](const std::string& path, bool recognised, const std::string& set) {
@@ -149,7 +156,7 @@ std::string scanJson(const fs::path& gamesDir) {
         o << ",\"supported\":true,\"status\":" << json(st.status) << ",\"zip\":" << json(st.zip)
           << ",\"identifiedFrom\":" << json(st.identifiedFrom) << ",\"missing\":[";
         for (size_t i = 0; i < st.missing.size(); ++i) o << (i ? "," : "") << json(st.missing[i]);
-        o << "]";
+        o << "],\"scores\":" << json(st.zip.empty() ? std::string() : scoresOf(g));
         add(st.zip, true, g.set);
     }
 
@@ -234,6 +241,10 @@ std::string scanJson(const fs::path& gamesDir) {
                 o << "],\"buttonNames\":[";
                 for (size_t i = 0; i < real->buttonNames.size(); ++i) o << (i ? "," : "") << json(real->buttonNames[i]);
                 o << "]";
+                {
+                    const std::string key = usable ? consoles::scoreKey(p) : std::string();
+                    o << ",\"scores\":" << json(!key.empty() && !emu::scoreDefinition(key, userScores).empty() ? key : std::string());
+                }
                 if (!discSerial.empty()) o << ",\"serial\":" << json(discSerial);
                 if (!real->implemented) o << ",\"reason\":" << json(real->reason);
                 else if (!discReason.empty()) o << ",\"reason\":" << json(discReason);
