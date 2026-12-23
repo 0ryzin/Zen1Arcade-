@@ -149,6 +149,10 @@ public:
     Q_INVOKABLE void clearGameKey(const QString& set, const QString& action);
     Q_INVOKABLE void resetGameControls(const QString& set);
     Q_INVOKABLE void gameKeyCaptured(int qtKey, const QString& text);
+    // Saved arcade high scores (console games keep theirs in their own saves).
+    Q_INVOKABLE bool hasHighScores(const QString& set) const;
+    Q_INVOKABLE void resetHighScores(const QString& set);
+    Q_INVOKABLE void resetAllHighScores();
     bool captureWantsKeys() const { return captureMode_ == CaptureMode::GameBind; }
     Q_INVOKABLE void resetMapping(int player);
     Q_INVOKABLE void swapMappings();

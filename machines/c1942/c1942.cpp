@@ -454,3 +454,20 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
 }
 
 }  // namespace zen1::c1942
+
+namespace zen1::c1942 {
+namespace {
+bool isRam(std::uint32_t a) { return (a >= 0xd000 && a < 0xdc00) || (a >= 0xe000 && a < 0xf000); }
+}  // namespace
+bool C1942Machine::peekRam(std::uint32_t a, std::uint8_t& v) const {
+    if (!isRam(a)) return false;
+    v = const_cast<C1942Machine*>(this)->read(static_cast<std::uint16_t>(a));  // reading RAM changes nothing
+    return true;
+}
+bool C1942Machine::pokeRam(std::uint32_t a, std::uint8_t v) {
+    if (!isRam(a)) return false;
+    write(static_cast<std::uint16_t>(a), v);
+    return true;
+}
+bool C1942Machine::displayRam(std::uint32_t a) const { return a >= 0xd000 && a < 0xdc00; }
+}  // namespace zen1::c1942

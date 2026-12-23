@@ -409,3 +409,20 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
 }
 
 }  // namespace zen1::dkong
+
+namespace zen1::dkong {
+namespace {
+bool isRam(std::uint32_t a) { return (a >= 0x6000 && a < 0x6c00) || (a >= 0x7000 && a < 0x7800); }
+}  // namespace
+bool DkongMachine::peekRam(std::uint32_t a, std::uint8_t& v) const {
+    if (!isRam(a)) return false;
+    v = const_cast<DkongMachine*>(this)->read(static_cast<std::uint16_t>(a));  // reading RAM changes nothing
+    return true;
+}
+bool DkongMachine::pokeRam(std::uint32_t a, std::uint8_t v) {
+    if (!isRam(a)) return false;
+    write(static_cast<std::uint16_t>(a), v);
+    return true;
+}
+bool DkongMachine::displayRam(std::uint32_t a) const { return a >= 0x7400 && a < 0x7800; }
+}  // namespace zen1::dkong

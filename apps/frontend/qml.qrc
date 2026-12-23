@@ -20,6 +20,7 @@
         <file>qml/ButtonsPage.qml</file>
         <file>qml/GameControlsPage.qml</file>
         <file>qml/CaptureOverlay.qml</file>
+        <file>qml/ConfirmOverlay.qml</file>
         <file>qml/VolumeOverlay.qml</file>
         <file>qml/ArtworkPage.qml</file>
         <file>fonts/PressStart2P-Regular.ttf</file>

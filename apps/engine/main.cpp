@@ -15,6 +15,8 @@
 #include "presenter.hpp"
 #include "test_card.hpp"
 
+#include "zen1/emu/high_score_keeper.hpp"
+#include "zen1/high_scores.hpp"
 #include "zen1/data_root.hpp"
 #include "zen1/input/gesture.hpp"
 
@@ -364,10 +366,14 @@ bool loadStateFile(const DataPaths& paths, const std::string& set, emu::Machine&
     return m.loadState(d);
 }
 
-// Battery-backed memory (Neo Geo settings and high scores) lives in
-// ~/Zen1Arcade/Saves/<set>.nv.
+// Battery-backed memory. An arcade board's (where Neo Geo and CPS-2 keep
+// their high scores) is Saves/HighScores/<set>.nv; a console cartridge's save
+// game is Saves/<set>.nv, which no high score reset touches.
+std::filesystem::path nvramFile(const DataPaths& paths, const std::string& set) {
+    return consoles::registeredRom(set) ? paths.saves() / (set + ".nv") : scores::memoryFile(paths.saves(), set);
+}
 void loadNvram(const DataPaths& paths, const std::string& set, emu::Machine& m) {
-    std::ifstream f(paths.saves() / (set + ".nv"), std::ios::binary);
+    std::ifstream f(nvramFile(paths, set), std::ios::binary);
     if (!f) return;
     std::vector<std::uint8_t> d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
     if (!d.empty()) m.setNvram(d);
@@ -375,17 +381,29 @@ void loadNvram(const DataPaths& paths, const std::string& set, emu::Machine& m) 
 void saveNvram(const DataPaths& paths, const std::string& set, emu::Machine& m) {
     m.persist();
     const auto d = m.nvram();
-    if (d.empty()) return;
-    std::error_code ec;
-    std::filesystem::create_directories(paths.saves(), ec);
-    const auto file = paths.saves() / (set + ".nv");
-    const auto tmp = file.string() + ".tmp";
-    {
-        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-        f.write(reinterpret_cast<const char*>(d.data()), static_cast<std::streamsize>(d.size()));
-        if (!f) return;
+    if (!d.empty()) scores::writeFileSafely(nvramFile(paths, set), d);
+}
+
+// Arcade battery memory is also saved while the game runs, so a crash or a
+// power cut loses at most a few seconds of it.
+struct NvramWatch {
+    std::vector<std::uint8_t> last;
+    int frames = 0;
+    void frame(const DataPaths& paths, const std::string& set, emu::Machine& m) {
+        if (++frames < 600) return;  // about every 10 s
+        frames = 0;
+        auto d = m.nvram();
+        if (d.empty() || d == last) return;
+        if (scores::writeFileSafely(nvramFile(paths, set), d)) last = std::move(d);
     }
-    std::filesystem::rename(tmp, file, ec);
+};
+
+// Boards without battery memory: the score table in RAM, kept by hiscore.dat.
+std::unique_ptr<emu::HighScoreKeeper> scoreKeeper(const DataPaths& paths, const std::string& set) {
+    if (consoles::registeredRom(set)) return nullptr;
+    auto ranges = emu::scoreRanges(set);
+    if (ranges.empty()) return nullptr;
+    return std::make_unique<emu::HighScoreKeeper>(scores::tableFile(paths.saves(), set), std::move(ranges));
 }
 
 GameDisplay resolveDisplay(const DataPaths& paths, const std::string& set, const Options& o) {
@@ -511,6 +529,8 @@ int main(int argc, char** argv) {
     // a black screen: the frontend shows the explanation instead.
     std::unique_ptr<emu::Machine> machine;
     std::string setName;
+    std::unique_ptr<emu::HighScoreKeeper> keeper;
+    NvramWatch nvramWatch;
     input::GameControls gameControls;
     if (opt.mode == Mode::Game) {
         std::string err;
@@ -525,6 +545,7 @@ int main(int argc, char** argv) {
         }
         setName = opt.game;
         loadNvram(paths, setName, *machine);
+        keeper = scoreKeeper(paths, setName);
         log::info("game: " + opt.game);
         // This game's own control profile (SETUP > Controls for this game), found by its content.
         std::string key = opt.rom.empty() ? std::string() : consoles::profileKey(opt.rom);
@@ -810,10 +831,16 @@ int main(int argc, char** argv) {
         if (wantRestart && machine && running) {
             log::info("restart: player 2 hold");
             std::string err;
-            if (opt.mode == Mode::Game) saveNvram(paths, setName, *machine);
+            if (opt.mode == Mode::Game) {
+                if (keeper) keeper->flush(*machine);
+                saveNvram(paths, setName, *machine);
+            }
             auto fresh = opt.mode == Mode::SelfTest ? makeCps1SelfTest() : emu::createMachine(setName, gamesDir, &err);
             if (fresh) {
-                if (opt.mode == Mode::Game) loadNvram(paths, setName, *fresh);
+                if (opt.mode == Mode::Game) {
+                    loadNvram(paths, setName, *fresh);
+                    keeper = scoreKeeper(paths, setName);
+                }
                 machine = std::move(fresh);  // the old machine and all its memory are released here
                 audio->clear();
                 for (auto& f : dirFilter) f.reset();
@@ -901,13 +928,20 @@ int main(int argc, char** argv) {
                     in.player[p].coin = in.player[p].coin || controls.logical()[p].coin;    // own COIN button
                     in.player[p].start = in.player[p].start || controls.logical()[p].start; // own START button
                 }
-                if (machineFrames == 0 && opt.stateLoad)
-                    log::info(std::string("state: load ") + (loadStateFile(paths, setName, *machine) ? "ok" : "failed"));
+                if (machineFrames == 0 && opt.stateLoad) {
+                    const bool loaded = loadStateFile(paths, setName, *machine);
+                    if (loaded && keeper) keeper->stateLoaded();
+                    log::info(std::string("state: load ") + (loaded ? "ok" : "failed"));
+                }
                 applyInputScript(script, machineFrames++, in);
                 applyGameControls(gameControls, in);
                 machine->setInput(in);
                 const Uint64 frameStart = SDL_GetTicksNS();
                 machine->runFrame();
+                if (keeper)
+                    keeper->frame(*machine, std::any_of(in.player.begin(), in.player.end(),
+                                                        [](const emu::PlayerInput& p) { return p.coin || p.start; }));
+                if (opt.mode == Mode::Game && !consoles::registeredRom(setName)) nvramWatch.frame(paths, setName, *machine);
                 {  // how long the emulation itself took: frames slower than the game's own rate stutter
                     const Uint64 took = SDL_GetTicksNS() - frameStart;
                     if (gamePeriodNs && took > gamePeriodNs) ++slowFrames;
@@ -1026,7 +1060,10 @@ int main(int argc, char** argv) {
             }
         }
     }
-    if (opt.mode == Mode::Game && machine) saveNvram(paths, setName, *machine);
+    if (opt.mode == Mode::Game && machine) {
+        if (keeper) keeper->flush(*machine);
+        saveNvram(paths, setName, *machine);
+    }
     log::info("exit: " + exitReason);
     if (machine && machineFrames > 0) {
         char b[200];

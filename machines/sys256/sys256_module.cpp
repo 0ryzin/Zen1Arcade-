@@ -189,7 +189,7 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
     cfg.boot = d->boot;
     cfg.eeScaleNum = d->eeNum;
     cfg.eeScaleDen = d->eeDen;
-    cfg.settingsDir = fs::absolute(gamesDir, ec).parent_path() / "Saves" / "System256";
+    cfg.settingsDir = fs::absolute(gamesDir, ec).parent_path() / "Saves" / "HighScores" / "System256";
     cfg.log = [](const std::string& m) { zen1::log::warn(m); };
     return createCore(cfg, error);
 }

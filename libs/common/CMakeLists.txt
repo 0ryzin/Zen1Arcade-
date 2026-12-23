@@ -5,6 +5,7 @@ add_library(zen1_common STATIC
     src/display_plan.cpp
     src/log.cpp
     src/collections.cpp
+    src/high_scores.cpp
     src/artwork_id.cpp
     src/artwork_fetch.cpp
     src/arcade_art.cpp)

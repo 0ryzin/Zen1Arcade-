@@ -16,7 +16,7 @@ Item {
     property var ctl: []
     property alias sel: menu.sel
 
-    function open(s, t) { set = s; title = t; refresh(); menu.sel = 1 }
+    function open(s, t) { confirm.visible = false; set = s; title = t; refresh(); menu.sel = 1 }
     function refresh() { ctl = page.set ? zen1.gameControlRows(page.set) : [] }
     Connections {
         target: zen1
@@ -40,11 +40,23 @@ Item {
         r.push({ header: "THIS GAME ONLY" })
         r.push({ label: "Reset " + page.title + " to default controls", value: ">", kind: "action", danger: true,
                  run: function() { zen1.resetGameControls(page.set) } })
+        if (zen1.hasHighScores(page.set)) {
+            r.push({ header: "HIGH SCORES" })
+            r.push({ label: "Reset High Scores", value: ">", kind: "action", danger: true,
+                     run: function() {
+                         confirm.ask("RESET HIGH SCORES?",
+                                     "The saved high scores of " + page.title + " will be permanently deleted. "
+                                     + "A board that keeps its operator settings with its scores (Neo Geo, CPS-2) goes back to default settings too. "
+                                     + "Other games are not affected.",
+                                     "RESET", function() { zen1.resetHighScores(page.set) })
+                     } })
+        }
         return r
     }
 
     function handle(name) {
         if (zen1.captureActive) return
+        if (confirm.visible) { confirm.handle(name); return }
         const r = rows[menu.sel]
         if ((name === "left" || name === "right") && r && r.action && !r.dir) {
             zen1.sfx("move")
@@ -88,4 +100,5 @@ Item {
     }
 
     CaptureOverlay { anchors.fill: parent }
+    ConfirmOverlay { id: confirm; anchors.fill: parent }
 }

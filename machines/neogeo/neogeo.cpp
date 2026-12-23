@@ -912,3 +912,18 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
 }
 
 }  // namespace zen1::neogeo
+
+namespace zen1::neogeo {
+// Work RAM (mirrored through 0x100000-0x1fffff), bytes in 68000 order.
+bool NeoGeoMachine::peekRam(std::uint32_t a, std::uint8_t& v) const {
+    if (a < 0x100000 || a >= 0x200000) return false;
+    v = ram_[a & 0xffff];
+    return true;
+}
+bool NeoGeoMachine::pokeRam(std::uint32_t a, std::uint8_t v) {
+    if (a < 0x100000 || a >= 0x200000) return false;
+    ram_[a & 0xffff] = v;
+    return true;
+}
+bool NeoGeoMachine::displayRam(std::uint32_t) const { return false; }
+}  // namespace zen1::neogeo

@@ -451,3 +451,24 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
 }
 
 }  // namespace zen1::pacman
+
+namespace zen1::pacman {
+namespace {
+// A13 and A15 are not decoded; 0x4800-0x4bff is not connected.
+bool isRam(std::uint32_t a) {
+    const std::uint32_t n = a & 0x5fff;
+    return a < 0x10000 && (a & 0x4000) && n < 0x5000 && !(n >= 0x4800 && n < 0x4c00);
+}
+}  // namespace
+bool PacmanMachine::peekRam(std::uint32_t a, std::uint8_t& v) const {
+    if (!isRam(a)) return false;
+    v = const_cast<PacmanMachine*>(this)->read(static_cast<std::uint16_t>(a));  // reading RAM changes nothing
+    return true;
+}
+bool PacmanMachine::pokeRam(std::uint32_t a, std::uint8_t v) {
+    if (!isRam(a)) return false;
+    write(static_cast<std::uint16_t>(a), v);
+    return true;
+}
+bool PacmanMachine::displayRam(std::uint32_t a) const { return isRam(a) && (a & 0x5fff) < 0x4800; }
+}  // namespace zen1::pacman

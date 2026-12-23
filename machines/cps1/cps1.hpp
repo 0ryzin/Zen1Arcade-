@@ -99,6 +99,9 @@ public:
     void setInput(const emu::CabinetInput& in) override;
     void runFrame() override;
     const std::uint32_t* frame() const override { return frame_.data(); }
+    bool peekRam(std::uint32_t a, std::uint8_t& v) const override;
+    bool pokeRam(std::uint32_t a, std::uint8_t v) override;
+    bool displayRam(std::uint32_t a) const override;
     void takeAudio(std::vector<std::int16_t>& out) override;
     std::vector<std::uint8_t> nvram() const override;
     void setNvram(const std::vector<std::uint8_t>& d) override;

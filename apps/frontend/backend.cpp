@@ -2,6 +2,7 @@
 #include "backend.hpp"
 
 #include "art_cache.hpp"
+#include "zen1/high_scores.hpp"
 #include "zen1/arcade_art.hpp"
 #include "zen1/artwork_id.hpp"
 
@@ -2155,6 +2156,36 @@ void Backend::resetGameControls(const QString& set) {
     }
     setMessage(QStringLiteral("%1: back to its default controls. Other games are unchanged.").arg(g.title));
     emit gameControlsChanged();
+}
+
+// ---------------------------------------------------------------- high scores
+
+bool Backend::hasHighScores(const QString& set) const {
+    for (const auto& v : games_) {
+        const QVariantMap g = v.toMap();
+        if (g.value(QStringLiteral("set")).toString() != set) continue;
+        return g.value(QStringLiteral("console")).toString().isEmpty() && g.value(QStringLiteral("rom")).toString().isEmpty() &&
+               g.value(QStringLiteral("status")).toString() != QStringLiteral("unsupported");
+    }
+    return false;
+}
+
+void Backend::resetHighScores(const QString& set) {
+    if (engine_ || !hasHighScores(set)) return;  // never under a running game, which would write them back
+    QString title = set;
+    for (const auto& v : games_)
+        if (v.toMap().value(QStringLiteral("set")).toString() == set) title = v.toMap().value(QStringLiteral("title")).toString();
+    const bool ok = zen1::scores::reset(zen1::DataPaths{zen1::defaultDataRoot()}.saves(), set.toStdString());
+    zen1::log::info(std::string("high scores: reset ") + set.toStdString() + (ok ? "" : " FAILED"));
+    setMessage(ok ? QStringLiteral("%1: high scores reset. Other games are unchanged.").arg(title)
+                  : QStringLiteral("Could not reset the high scores of %1.").arg(title));
+}
+
+void Backend::resetAllHighScores() {
+    if (engine_) return;
+    const bool ok = zen1::scores::resetAll(zen1::DataPaths{zen1::defaultDataRoot()}.saves());
+    zen1::log::info(std::string("high scores: reset all") + (ok ? "" : " FAILED"));
+    setMessage(ok ? QStringLiteral("All high scores have been reset.") : QStringLiteral("Could not reset all high scores."));
 }
 
 // ---------------------------------------------------------------- the grid's picture cache

@@ -502,3 +502,30 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const std::fi
 }
 
 }  // namespace zen1::galaxian
+
+namespace zen1::galaxian {
+namespace {
+// 0: not RAM, 1: work RAM, 2: video RAM. Each board puts them elsewhere.
+int ramKind(Board b, std::uint32_t a) {
+    const auto in = [a](std::uint32_t lo, std::uint32_t hi) { return a >= lo && a < hi; };
+    switch (b) {
+    case Board::Galaxian: return in(0x4000, 0x4800) ? 1 : in(0x5000, 0x5800) ? 2 : 0;
+    case Board::Frogger: return in(0x8000, 0x8800) ? 1 : in(0xa800, 0xb000) ? 2 : 0;
+    case Board::Scramble: return in(0x4000, 0x4800) ? 1 : in(0x4800, 0x5000) ? 2 : 0;
+    case Board::SuperCobra: return in(0x8000, 0x8800) ? 1 : in(0x8800, 0x9000) ? 2 : 0;
+    }
+    return 0;
+}
+}  // namespace
+bool GalaxianMachine::peekRam(std::uint32_t a, std::uint8_t& v) const {
+    if (!ramKind(board_, a)) return false;
+    v = const_cast<GalaxianMachine*>(this)->read(static_cast<std::uint16_t>(a));  // reading RAM changes nothing
+    return true;
+}
+bool GalaxianMachine::pokeRam(std::uint32_t a, std::uint8_t v) {
+    if (!ramKind(board_, a)) return false;
+    write(static_cast<std::uint16_t>(a), v);
+    return true;
+}
+bool GalaxianMachine::displayRam(std::uint32_t a) const { return ramKind(board_, a) == 2; }
+}  // namespace zen1::galaxian

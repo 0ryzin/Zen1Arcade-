@@ -23,6 +23,7 @@ Item {
     function scaleName(v) { return ({ "smart": "SMART FIT", "original": "ORIGINAL SHAPE", "integer": "INTEGER", "pixel-perfect": "PIXEL PERFECT", "stretch": "STRETCH" })[v] || v }
     function bezelName(v) { return ({ "neon": "ZEN1 NEON", "blur": "GAME GLOW", "scenery": "SCENERY", "black": "NONE (FULL SCREEN)", "artwork": "MY BEZELS" })[v] || v }
     function handle(name) {
+        if (confirm.visible) { confirm.handle(name); return }
         if (menu.handle(name)) return
         if (name === "lk") { zen1.sfx("back"); back() }
     }
@@ -89,6 +90,15 @@ Item {
             { label: "Look online again for " + (page.selTitle || "the selected game"), value: ">", kind: "action", run: function() { zen1.refreshArtwork(zen1.selectedSet) } },
             { label: "Back to automatic artwork for " + (page.selTitle || "the selected game"), value: ">", kind: "action", run: function() { zen1.resetArtwork(zen1.selectedSet) } },
             { label: "Rescan the Games folder", value: ">", kind: "action", run: function() { zen1.rescan() } },
+            { header: "HIGH SCORES" },
+            { label: "Reset All High Scores", value: ">", kind: "action", danger: true,
+              run: function() {
+                  confirm.ask("RESET ALL HIGH SCORES?",
+                              "This deletes the saved high scores of EVERY game and cannot be undone. "
+                              + "Arcade operator settings kept with them go back to default. "
+                              + "Games, BIOS files, save states, console saves, settings and artwork are not touched.",
+                              "RESET ALL", function() { zen1.resetAllHighScores() })
+              } },
             { header: "SYSTEM" },
             { label: "Cabinet test card", value: ">", kind: "action", run: function() { zen1.launchTestCard() } },
             { label: "Exit Zen1 Arcade", value: ">", kind: "action", danger: true, run: function() { zen1.quit() } }
@@ -104,4 +114,5 @@ Item {
         color: Theme.dim
         text: (zen1.artworkStatus !== "" ? zen1.artworkStatus + "     " : "") + "Data " + zen1.dataRoot + "   Screen " + zen1.screenInfo + "   v" + zen1.version
     }
+    ConfirmOverlay { id: confirm; anchors.fill: parent }
 }

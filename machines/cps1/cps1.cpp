@@ -424,3 +424,24 @@ void Cps1Machine::runFrame() {
 }
 
 }  // namespace zen1::cps1
+
+namespace zen1::cps1 {
+namespace {
+bool isWork(std::uint32_t a) { return a >= 0xff0000 && a < 0x1000000; }
+bool isGfx(std::uint32_t a) { return a >= 0x900000 && a < 0x930000; }
+}  // namespace
+// 68000 RAM held as words: the even address is the high byte.
+bool Cps1Machine::peekRam(std::uint32_t a, std::uint8_t& v) const {
+    if (!isWork(a) && !isGfx(a)) return false;
+    const std::uint16_t w = isWork(a) ? mainRam_[(a & 0xffff) >> 1] : gfxram_[(a - 0x900000) >> 1];
+    v = static_cast<std::uint8_t>((a & 1) ? w : w >> 8);
+    return true;
+}
+bool Cps1Machine::pokeRam(std::uint32_t a, std::uint8_t v) {
+    if (!isWork(a) && !isGfx(a)) return false;
+    std::uint16_t& w = isWork(a) ? mainRam_[(a & 0xffff) >> 1] : gfxram_[(a - 0x900000) >> 1];
+    w = static_cast<std::uint16_t>((a & 1) ? (w & 0xff00) | v : (w & 0x00ff) | (v << 8));
+    return true;
+}
+bool Cps1Machine::displayRam(std::uint32_t a) const { return isGfx(a); }
+}  // namespace zen1::cps1

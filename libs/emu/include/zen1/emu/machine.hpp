@@ -58,6 +58,11 @@ public:
     // Machines that keep their own save files write them now (on exit,
     // restart and from time to time).
     virtual void persist() {}
+    // The main CPU's work and video RAM, as the CPU addresses it, for the high
+    // score keeper. false: not RAM. Reading has no effect on the machine.
+    virtual bool peekRam(std::uint32_t, std::uint8_t&) const { return false; }
+    virtual bool pokeRam(std::uint32_t, std::uint8_t) { return false; }
+    virtual bool displayRam(std::uint32_t) const { return false; }  // video memory
     // Save states (whole machine), for machines that support them.
     virtual std::vector<std::uint8_t> saveState() { return {}; }
     virtual bool loadState(const std::vector<std::uint8_t>&) { return false; }

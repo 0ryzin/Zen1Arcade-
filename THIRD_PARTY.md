@@ -75,3 +75,10 @@ for the licence text):
 - `libs/common/src/arcade_art_data.inc`: file names in the libretro-thumbnails "MAME" collection. The pictures are not included.
 
 Play! (BSD-2-Clause) is patched more than before (`tools/sys256/play-zen1.patch`), and its `GameConfig.xml` is compiled in.
+
+## High score table (December 2026)
+
+- `libs/emu/src/hiscore_data.inc`: the entries for Zen1's arcade sets from MAME's `plugins/hiscore/hiscore.dat`
+  (community data distributed with MAME, which as a whole is GPL-2.0-or-later), made by
+  `tools/gen_hiscore_table.py`. The restore/save method follows MAME's hiscore plugin (CC0, borgar@borgar.net);
+  the code is Zen1's own.

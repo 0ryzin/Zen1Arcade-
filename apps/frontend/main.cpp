@@ -7,6 +7,9 @@
 // Automated checks (used by the build server):
 //   --screenshot FILE [--page intro|library|settings|controls] [--intro-time MS]
 //   --record-intro DIR [--fps N]   every intro frame as PNG + intro.wav
+//   --press LIST                   (with --screenshot) menu inputs first, as the
+//                                  cabinet sends them: up down left right lp lk
+//                                  player, wait, shot:FILE; comma separated
 //   --demo-library                 fixed game list instead of the Games folder
 //   --demo-collection              (with --demo-library) five of its games in a collection
 //   --open-collection NAME         start inside that collection
@@ -419,8 +422,19 @@ int main(int argc, char* argv[]) {
     } else if (!shotPath.isEmpty()) {
         auto attempts = std::make_shared<int>(0);
         auto* timer = new QTimer(&app);
-        timer->setInterval(700);
+        const auto presses = std::make_shared<QStringList>(
+            argValue(args, QStringLiteral("--press")).split(QLatin1Char(','), Qt::SkipEmptyParts));
+        timer->setInterval(presses->isEmpty() ? 700 : 500);
+        auto settle = std::make_shared<int>(presses->isEmpty() ? 0 : 8);  // the Games folder is read first
         QObject::connect(timer, &QTimer::timeout, &app, [=] {
+            if (*settle > 0) { --*settle; return; }
+            if (!presses->isEmpty()) {
+                const QString step = presses->takeFirst();
+                if (step.startsWith(QStringLiteral("shot:"))) grab(window).save(step.mid(5));
+                else if (step != QStringLiteral("wait"))
+                    QMetaObject::invokeMethod(window, "input", Q_ARG(QVariant, step), Q_ARG(QVariant, 0));
+                return;
+            }
             ++*attempts;
             const QImage img = grab(window);
             if (!img.isNull() && img.save(shotPath)) {

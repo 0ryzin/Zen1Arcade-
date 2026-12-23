@@ -22,6 +22,7 @@ add_executable(zen1_tests
     test_artwork_fetch.cpp
     test_ps2.cpp
     test_game_controls.cpp
+    test_high_scores.cpp
     ../apps/engine/library_scan.cpp)
 target_include_directories(zen1_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ../machines/dkong ../apps/engine)
 if(TARGET SDL3::SDL3)

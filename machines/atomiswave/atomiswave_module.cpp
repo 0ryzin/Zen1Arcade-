@@ -435,7 +435,7 @@ std::unique_ptr<emu::Machine> moduleCreate(const std::string& set, const fs::pat
     fs::create_directories(stage / "system" / "dc", ec);
     fs::create_symlink(fs::absolute(*zipWith(gamesDir, kBiosCrcs), ec), stage / "system" / "dc" / "awbios.zip", ec);
     fs::create_symlink(fs::absolute(*zipWith(gamesDir, crcsOf(*d)), ec), stage / (set + ".zip"), ec);
-    const fs::path saves = fs::absolute(gamesDir, ec).parent_path() / "Saves" / "Atomiswave";
+    const fs::path saves = fs::absolute(gamesDir, ec).parent_path() / "Saves" / "HighScores" / "Atomiswave";
     fs::create_directories(saves, ec);
     auto m = std::make_unique<AtomiswaveMachine>(corePath(), stage / (set + ".zip"), stage / "system", saves);
     if (!m->start(error)) return nullptr;
