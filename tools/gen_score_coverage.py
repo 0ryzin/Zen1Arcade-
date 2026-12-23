@@ -51,7 +51,7 @@ def main():
     print("controls, the game ranked it itself, and it was in the game's own table after a restart. Everything else is not verified")
     print("with real ROMs. *Guarded*: see `@exact` in HIGH_SCORES.md.\n")
     print("| Game | ROM set | Hardware | Persistence method | Implemented | Played | Restart |\n|---|---|---|---|---|---|---|")
-    print("| Pac-Man (NES, USA, Namco) | nes-9e4e9cc2 | Nintendo NES | RAM table (found by Zen1) | yes | yes | yes |")
+    print("| Pac-Man (NES / Famicom, Namco program) | nes-<CRC32> | Nintendo NES | RAM table (found by Zen1) | yes | yes | yes |")
     for g in sorted(games, key=lambda g: (g["system"], g["parent"] or g["set"], g["set"])):
         how, done = method(g)
         ok = "yes" if g["set"] in PLAYED else "-" if g["set"] == "superdbz" else "no"

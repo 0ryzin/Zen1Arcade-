@@ -7,8 +7,10 @@ R"DAT(
 
 ; ---- Console cartridges: <system>-<CRC32 of the ROM without its header>
 
-; Pac-Man (USA) (Namco). $52: "HIROKI AOYAGI", AA 55, which the game itself checks before it trusts the high score
+; Namco's Pac-Man, every release (nes-namco-pacman: found in the program; nes-9e4e9cc2 is Pac-Man (USA) (Namco)).
+; $52: "HIROKI AOYAGI", AA 55, which the game itself checks before it trusts the high score
 ; behind it: six digits at $61, lowest (tens) first.
+nes-namco-pacman:
 nes-9e4e9cc2:
 @:maincpu,program,52,15,48,00
 @zero,61,6

@@ -406,8 +406,12 @@ std::unique_ptr<emu::HighScoreKeeper> scoreKeeper(const DataPaths& paths, const 
     const auto rom = consoles::registeredRom(set);
     const std::string key = rom ? consoles::scoreKey(*rom) : set;
     if (key.empty()) return nullptr;
-    auto def = emu::scoreDefinition(key, paths.scoreDefinitions());
-    if (def.empty()) return nullptr;
+    auto def = rom ? engine::cartridgeScores(*rom, paths.scoreDefinitions()) : emu::scoreDefinition(key, paths.scoreDefinitions());
+    if (def.empty()) {
+        if (rom) log::info("high scores: none known for " + key);
+        return nullptr;
+    }
+    if (rom) log::info("high scores: " + key + (def.exact ? " (exact)" : ""));
     return std::make_unique<emu::HighScoreKeeper>(scores::tableFile(paths.saves(), key), std::move(def));
 }
 

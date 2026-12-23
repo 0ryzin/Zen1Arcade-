@@ -8,6 +8,7 @@
 #include "sys256.hpp"
 #endif
 
+#include <string_view>
 #include <algorithm>
 #include <cstdio>
 #include <cctype>
@@ -284,6 +285,7 @@ namespace {
 struct ContentId {
     std::string key;
     std::vector<std::uint32_t> crcs;
+    std::string family;
 };
 
 // The game by its content, cached by path, size and time (a rescan does not read every cartridge again).
@@ -318,6 +320,12 @@ ContentId contentId(const fs::path& file) {
     if (d.size() > 16 && d[0] == 'N' && d[1] == 'E' && d[2] == 'S' && d[3] == 0x1a)
         id.crcs.push_back(emu::crc32(d.data() + 16, d.size() - 16));
     if (d.size() > 512 && d.size() % 1024 == 512) id.crcs.push_back(emu::crc32(d.data() + 512, d.size() - 512));
+    // Namco's NES / Famicom Pac-Man, in any release: the string its reset code leaves in RAM to know a warm start,
+    // and the two bytes after it.
+    constexpr std::string_view kNamcoPacMan = "HIROKI AOYAGI\xAA\x55";
+    if (real->id == "nes" && std::search(d.begin(), d.end(), kNamcoPacMan.begin(), kNamcoPacMan.end(),
+                                         [](std::uint8_t a, char b) { return a == static_cast<std::uint8_t>(b); }) != d.end())
+        id.family = "nes-namco-pacman";
     char hex[16];
     std::snprintf(hex, sizeof hex, "%08x", id.crcs.front());
     id.key = real->id + "-" + hex;
@@ -335,6 +343,7 @@ std::string scoreKey(const fs::path& file) {
     std::snprintf(hex, sizeof hex, "%08x", id.crcs.back());  // without a header, whose bytes differ between dumps
     return id.key.substr(0, id.key.find('-') + 1) + hex;
 }
+std::string cartridgeFamily(const fs::path& file) { return contentId(file).family; }
 std::vector<std::uint32_t> romCrcs(const fs::path& file) { return contentId(file).crcs; }
 
 std::string titleFromFileName(const std::string& stem) {

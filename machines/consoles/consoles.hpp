@@ -85,4 +85,7 @@ std::vector<std::uint32_t> romCrcs(const std::filesystem::path& file);
 // "<system>-<crc32 without header>": the name its high scores are defined and kept under ("" if none).
 std::string scoreKey(const std::filesystem::path& file);
 
+// A game recognised by its program whatever the release or dump: "nes-namco-pacman", or "".
+std::string cartridgeFamily(const std::filesystem::path& file);
+
 }  // namespace zen1::consoles

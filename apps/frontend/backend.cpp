@@ -631,6 +631,7 @@ void Backend::refreshArtwork(const QString& set) {
     auto reg = loadSettings(artworkRegistryFile());
     reg.remove("names." + artKey(set).toStdString());
     reg.save(artworkRegistryFile().toStdString());
+    nameCartridges();  // a cartridge's built-in name went with the line above: without it only the file name is left
     applyArtwork();
     downloadArtwork();
     setMessage(QStringLiteral("Looking for artwork online again."));
@@ -979,6 +980,9 @@ void Backend::nameCartridges() {
         QString name;
         for (const auto& c : g.value(QStringLiteral("crcs")).toList())
             if (name.isEmpty()) name = names.value(id).value(c.toString().toLatin1());
+        // A dump the list does not have, but whose program says what it is: that game's usual pictures.
+        if (name.isEmpty() && g.value(QStringLiteral("family")).toString() == QStringLiteral("nes-namco-pacman"))
+            name = QStringLiteral("Pac-Man (USA) (Namco)");
         if (!name.isEmpty()) {
             if (reg.getString("names." + key) != name.toStdString()) {
                 reg.set("names." + key, name.toStdString());

@@ -77,6 +77,15 @@ std::string listGamesJson() {
     return o.str();
 }
 
+emu::ScoreDefinition cartridgeScores(const fs::path& rom, const fs::path& userFile) {
+    const auto key = consoles::scoreKey(rom);
+    if (key.empty()) return {};
+    auto def = emu::scoreDefinition(key, userFile);
+    if (def.empty() && !def.none)
+        if (const auto family = consoles::cartridgeFamily(rom); !family.empty()) def = emu::scoreDefinition(family, userFile);
+    return def;
+}
+
 std::string scanJson(const fs::path& gamesDir) {
     // Every entry is collected first: whether a folder is a collection depends
     // on all the games in it (see zen1/collections.hpp).
@@ -243,7 +252,8 @@ std::string scanJson(const fs::path& gamesDir) {
                 o << "]";
                 {
                     const std::string key = usable ? consoles::scoreKey(p) : std::string();
-                    o << ",\"scores\":" << json(!key.empty() && !emu::scoreDefinition(key, userScores).empty() ? key : std::string());
+                    o << ",\"scores\":" << json(usable && !cartridgeScores(p, userScores).empty() ? key : std::string());
+                    if (usable) o << ",\"family\":" << json(consoles::cartridgeFamily(p));
                 }
                 if (!discSerial.empty()) o << ",\"serial\":" << json(discSerial);
                 if (!real->implemented) o << ",\"reason\":" << json(real->reason);

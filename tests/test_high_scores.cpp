@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Persistent high scores: the files and resets, the keeper that restores and saves score tables held in
 // RAM, and every hiscore.dat address Zen1 carries checked against its board's memory map.
+#include "library_scan.hpp"
+#include "consoles.hpp"
 #include "c1942.hpp"
 #include "cps1.hpp"
 #include "dkong.hpp"
@@ -289,6 +291,32 @@ TEST("High scores: definitions can be added without a new build, in hiscore.dat 
     CHECK(emu::scoreDefinition("ssf2h").exact);
     CHECK_EQ(emu::scoreDefinition("ssf2h").ranges.size(), emu::scoreDefinition("ssf2").ranges.size());
     CHECK(emu::scoreDefinition("mslug2").empty());  // battery memory
+}
+
+TEST("High scores: NES Pac-Man is known by its program, so another release or dump keeps scores too") {
+    const auto dir = tempSaves("nesfamily");
+    const auto cart = [&](const std::string& name, const std::string& program) {
+        std::string rom(16 + 16384 + 8192, '\0');
+        rom.replace(0, 4, "NES\x1a");
+        rom[4] = 1;
+        rom[5] = 1;
+        rom.replace(300, program.size(), program);
+        put(dir / name, rom);
+        return dir / name;
+    };
+    const auto other = cart("Pac-Man (other release).nes", "HIROKI AOYAGI\xaaU");
+    CHECK_EQ(consoles::cartridgeFamily(other), std::string("nes-namco-pacman"));
+    CHECK_EQ(engine::cartridgeScores(other, {}).ranges.size(), size_t(1));
+    CHECK_EQ(engine::cartridgeScores(other, {}).ranges.at(0).address, 0x52u);
+    CHECK_EQ(engine::cartridgeScores(other, {}).zero.size(), size_t(1));
+    // Renaming it changes nothing; some other cartridge is not mistaken for it, whatever its name.
+    fs::rename(other, dir / "renamed.nes");
+    CHECK_EQ(engine::cartridgeScores(dir / "renamed.nes", {}).ranges.size(), size_t(1));
+    const auto not_it = cart("pacman.nes", "HIROKI SOMEBODY");
+    CHECK_EQ(consoles::cartridgeFamily(not_it), std::string());
+    CHECK(engine::cartridgeScores(not_it, {}).empty());
+    const auto json = engine::scanJson(dir);
+    CHECK(json.find("\"family\":\"nes-namco-pacman\"") != std::string::npos);
 }
 
 namespace {

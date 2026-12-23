@@ -6,7 +6,7 @@ with real ROMs. *Guarded*: see `@exact` in HIGH_SCORES.md.
 
 | Game | ROM set | Hardware | Persistence method | Implemented | Played | Restart |
 |---|---|---|---|---|---|---|
-| Pac-Man (NES, USA, Namco) | nes-9e4e9cc2 | Nintendo NES | RAM table (found by Zen1) | yes | yes | yes |
+| Pac-Man (NES / Famicom, Namco program) | nes-<CRC32> | Nintendo NES | RAM table (found by Zen1) | yes | yes | yes |
 | 1942 | 1942 | Capcom 1942 | RAM table (hiscore.dat) | yes | no | no |
 | 1942 (Revision A) | 1942a | Capcom 1942 | RAM table (hiscore.dat) | yes | no | no |
 | 1942 (First Version) | 1942b | Capcom 1942 | RAM table (hiscore.dat) | yes | no | no |

@@ -68,6 +68,10 @@ definitions, needs a machine Zen1 emulates, and also works for NES cartridges (`
 Numbers are hexadecimal. Zen1 adds: `@as,SET` (addresses of another set), `@exact`, `@zero,ADDRESS,LENGTH` (score
 digits, zeroed for a clean start), `@none`.
 
+NES Pac-Man is recognised by its program (the string it leaves in RAM to know a warm start), not only by the
+checksum of one dump, so another release or dump keeps scores too, under its own checksum. Only the USA Namco
+release has been played; the others are untested.
+
 ## Checked with real ROMs
 
 Played with controller input only: a score earned, ranked by the game itself, still in the game's table after a
